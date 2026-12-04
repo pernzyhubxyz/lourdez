@@ -288,21 +288,12 @@ export default function Home() {
   if (!session) {
     return (
       <main className="auth-page">
-        <div className="auth-aside">
-          <div className="brand-lockup"><span className="brand-mark"><Icon name="shield" size={22} /></span><span>LOURDEZ</span></div>
-          <div className="auth-message">
-            <p className="eyebrow">YOUR BUSINESS, IN GOOD HANDS</p>
-            <h1>Insurance records,<br /><em>without the paperwork.</em></h1>
-            <p>A calm, clear place to keep track of every client, policy, and payment.</p>
-          </div>
-          <div className="aside-note"><span className="secure-dot" />Private to your account · Secured by Supabase</div>
-        </div>
-        <section className="auth-panel">
+        <section className="auth-card">
           <div className="auth-form-wrap">
-            <span className="mobile-brand"><span className="brand-mark"><Icon name="shield" size={21} /></span> LOURDEZ</span>
+            <span className="auth-brand"><span className="brand-mark"><Icon name="shield" size={21} /></span><span>LOURDEZ</span></span>
             <p className="eyebrow">{authMode === "signin" ? "WELCOME BACK" : "GET STARTED"}</p>
             <h2>{authMode === "signin" ? "Sign in to your desk" : "Create your account"}</h2>
-            <p className="auth-subtitle">{authMode === "signin" ? "Pick up right where you left off." : "Your private insurance inventory starts here."}</p>
+            <p className="auth-subtitle">{authMode === "signin" ? "Sign in with the email and password you registered. No preset login account is provided." : "Create an account to start using your insurance inventory."}</p>
             <form onSubmit={handleAuth} className="auth-form">
               <label>Email address<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@company.com" required /></label>
               <label>Password<input type="password" autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 6 characters" minLength={6} required /></label>
@@ -316,7 +307,6 @@ export default function Home() {
               </button>
             </p>
           </div>
-          <p className="auth-footer">A simpler way to stay on top of business.</p>
         </section>
       </main>
     );
