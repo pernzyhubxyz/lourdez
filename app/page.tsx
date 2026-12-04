@@ -11,6 +11,8 @@ const POLICY_TYPES = [
 ] as const;
 
 type PolicyType = (typeof POLICY_TYPES)[number];
+type PaymentStatus = "Paid" | "Unpaid";
+type View = "stock" | "outgoing";
 
 type StockRecord = {
   id: string;
@@ -19,13 +21,38 @@ type StockRecord = {
   recorded_at: string;
 };
 
+type OutgoingRecord = {
+  id: string;
+  date: string;
+  client_name: string;
+  product: PolicyType;
+  quantity: number;
+  unit_price: number;
+  srp_cost_amount: number;
+  total_amount: number;
+  remarks: PaymentStatus;
+};
+
+type OutgoingForm = Omit<OutgoingRecord, "id" | "date" | "total_amount">;
+
 const SUPERADMIN_EMAIL = process.env.NEXT_PUBLIC_SUPERADMIN_EMAIL ?? "admin@lourdez.local";
+
+function emptyOutgoingForm(): OutgoingForm {
+  return {
+    client_name: "",
+    product: POLICY_TYPES[0],
+    quantity: 1,
+    unit_price: 0,
+    srp_cost_amount: 0,
+    remarks: "Unpaid",
+  };
+}
 
 function Icon({
   name,
   size = 18,
 }: {
-  name: "shield" | "search" | "plus" | "download" | "logout" | "close" | "trash" | "arrow";
+  name: "shield" | "search" | "plus" | "download" | "logout" | "close" | "edit" | "trash" | "arrow";
   size?: number;
 }) {
   const common = {
@@ -46,6 +73,7 @@ function Icon({
     download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></>,
     logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></>,
     close: <><path d="m18 6-12 12" /><path d="m6 6 12 12" /></>,
+    edit: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></>,
     trash: <><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="m19 6-1 14H6L5 6" /><path d="M10 11v5M14 11v5" /></>,
     arrow: <><path d="M7 17 17 7" /><path d="M7 7h10v10" /></>,
   };
@@ -59,35 +87,78 @@ function formatRecordedAt(value: string) {
   }).format(new Date(value));
 }
 
+function formatDate(value: string) {
+  return new Date(`${value}T00:00:00`).toLocaleDateString("en-PH", {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+  });
+}
+
+function dateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
 export default function Home() {
   const [session, setSession] = useState(false);
-  const [records, setRecords] = useState<StockRecord[]>([]);
+  const [stockRecords, setStockRecords] = useState<StockRecord[]>([]);
+  const [outgoingRecords, setOutgoingRecords] = useState<OutgoingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [authLoading, setAuthLoading] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [view, setView] = useState<View>("stock");
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"All statuses" | PaymentStatus>("All statuses");
   const [modalOpen, setModalOpen] = useState(false);
-  const [policyType, setPolicyType] = useState<PolicyType>(POLICY_TYPES[0]);
-  const [quantity, setQuantity] = useState(1);
+  const [stockForm, setStockForm] = useState<{ policy_type: PolicyType; quantity: number }>({
+    policy_type: POLICY_TYPES[0],
+    quantity: 1,
+  });
+  const [outgoingForm, setOutgoingForm] = useState<OutgoingForm>(emptyOutgoingForm);
+  const [editingOutgoingId, setEditingOutgoingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const loadRecords = useCallback(async () => {
     if (!supabase) return;
     setLoading(true);
-    setError("");
-    const { data, error: loadError } = await supabase
-      .from("policy_stock_records")
-      .select("id,policy_type,quantity,recorded_at")
-      .order("recorded_at", { ascending: false });
+    const [stockResult, outgoingResult] = await Promise.all([
+      supabase
+        .from("policy_stock_records")
+        .select("id,policy_type,quantity,recorded_at")
+        .order("recorded_at", { ascending: false }),
+      supabase
+        .from("policy_outgoing_records")
+        .select("id,date,client_name,product,quantity,unit_price,srp_cost_amount,total_amount,remarks")
+        .order("date", { ascending: false }),
+    ]);
 
-    if (loadError) {
-      setError(`Could not load stock records: ${loadError.message}`);
-      setRecords([]);
+    const errors = [];
+    if (stockResult.error) {
+      errors.push(`Could not load stock records: ${stockResult.error.message}`);
+      setStockRecords([]);
     } else {
-      setRecords((data ?? []) as StockRecord[]);
+      setStockRecords((stockResult.data ?? []) as StockRecord[]);
     }
+    if (outgoingResult.error) {
+      errors.push(`Could not load outgoing records: ${outgoingResult.error.message}`);
+      setOutgoingRecords([]);
+    } else {
+      setOutgoingRecords((outgoingResult.data ?? []) as OutgoingRecord[]);
+    }
+    setError(errors.join(" "));
     setLoading(false);
   }, []);
 
@@ -114,7 +185,10 @@ export default function Home() {
     const { data: listener } = client.auth.onAuthStateChange((event, currentSession) => {
       const isSuperadmin = currentSession?.user.email?.toLowerCase() === SUPERADMIN_EMAIL.toLowerCase();
       setSession(isSuperadmin);
-      if (!isSuperadmin) setRecords([]);
+      if (!isSuperadmin) {
+        setStockRecords([]);
+        setOutgoingRecords([]);
+      }
       if (currentSession && !isSuperadmin && event !== "INITIAL_SESSION") {
         setError("This workspace is restricted to the superadmin account.");
         queueMicrotask(() => {
@@ -134,27 +208,106 @@ export default function Home() {
     if (session) void loadRecords();
   }, [session, loadRecords]);
 
-  const filteredRecords = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
-    return records.filter((record) => record.policy_type.toLowerCase().includes(normalizedQuery));
-  }, [records, query]);
-
   const inventory = useMemo(() => {
     const totals = new Map<PolicyType, number>(POLICY_TYPES.map((type) => [type, 0]));
-    records.forEach((record) => {
+    stockRecords.forEach((record) => {
       totals.set(record.policy_type, (totals.get(record.policy_type) ?? 0) + record.quantity);
     });
+    outgoingRecords.forEach((record) => {
+      totals.set(record.product, (totals.get(record.product) ?? 0) - record.quantity);
+    });
     return totals;
-  }, [records]);
+  }, [stockRecords, outgoingRecords]);
 
   const totalQuantity = useMemo(
-    () => records.reduce((sum, record) => sum + record.quantity, 0),
-    [records],
+    () => Array.from(inventory.values()).reduce((sum, quantity) => sum + quantity, 0),
+    [inventory],
   );
 
+  const filteredStockRecords = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return stockRecords.filter((record) => record.policy_type.toLowerCase().includes(normalizedQuery));
+  }, [stockRecords, query]);
+
+  const filteredOutgoingRecords = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return outgoingRecords.filter((record) => {
+      const matchesQuery =
+        !normalizedQuery ||
+        record.client_name.toLowerCase().includes(normalizedQuery) ||
+        record.product.toLowerCase().includes(normalizedQuery) ||
+        record.remarks.toLowerCase().includes(normalizedQuery);
+      const matchesStatus = statusFilter === "All statuses" || record.remarks === statusFilter;
+      return matchesQuery && matchesStatus;
+    });
+  }, [outgoingRecords, query, statusFilter]);
+
+  const dailySales = useMemo(() => {
+    const quantitiesByDate = new Map<string, number>();
+    outgoingRecords.forEach((record) => {
+      quantitiesByDate.set(record.date, (quantitiesByDate.get(record.date) ?? 0) + record.quantity);
+    });
+
+    return Array.from({ length: 14 }, (_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (13 - index));
+      const key = dateKey(date);
+      return {
+        key,
+        label: String(date.getDate()),
+        quantity: quantitiesByDate.get(key) ?? 0,
+      };
+    });
+  }, [outgoingRecords]);
+
+  const soldByPolicy = useMemo(() => {
+    const totals = new Map<PolicyType, number>(POLICY_TYPES.map((type) => [type, 0]));
+    outgoingRecords.forEach((record) => {
+      totals.set(record.product, (totals.get(record.product) ?? 0) + record.quantity);
+    });
+    return totals;
+  }, [outgoingRecords]);
+
+  const totalSold = useMemo(
+    () => outgoingRecords.reduce((sum, record) => sum + record.quantity, 0),
+    [outgoingRecords],
+  );
+  const maxDailySales = Math.max(1, ...dailySales.map((day) => day.quantity));
+  const maxPolicySales = Math.max(1, ...Array.from(soldByPolicy.values()));
+
+  function availableQuantity(policy: PolicyType, excludingOutgoingId?: string) {
+    const incoming = stockRecords
+      .filter((record) => record.policy_type === policy)
+      .reduce((sum, record) => sum + record.quantity, 0);
+    const outgoing = outgoingRecords
+      .filter((record) => record.product === policy && record.id !== excludingOutgoingId)
+      .reduce((sum, record) => sum + record.quantity, 0);
+    return incoming - outgoing;
+  }
+
   function openNewStock() {
-    setPolicyType(POLICY_TYPES[0]);
-    setQuantity(1);
+    setStockForm({ policy_type: POLICY_TYPES[0], quantity: 1 });
+    setError("");
+    setModalOpen(true);
+  }
+
+  function openNewOutgoing() {
+    setEditingOutgoingId(null);
+    setOutgoingForm(emptyOutgoingForm());
+    setError("");
+    setModalOpen(true);
+  }
+
+  function openEditOutgoing(record: OutgoingRecord) {
+    setEditingOutgoingId(record.id);
+    setOutgoingForm({
+      client_name: record.client_name,
+      product: record.product,
+      quantity: record.quantity,
+      unit_price: Number(record.unit_price),
+      srp_cost_amount: Number(record.srp_cost_amount),
+      remarks: record.remarks,
+    });
     setError("");
     setModalOpen(true);
   }
@@ -170,9 +323,7 @@ export default function Home() {
 
     setAuthLoading(true);
     const { error: authError } = await supabase.auth.signInWithPassword({ email: SUPERADMIN_EMAIL, password });
-    if (authError) {
-      setError(`Could not sign in: ${authError.message}`);
-    }
+    if (authError) setError(`Could not sign in: ${authError.message}`);
     setAuthLoading(false);
   }
 
@@ -182,14 +333,14 @@ export default function Home() {
     if (signOutError) setError(`Could not sign out: ${signOutError.message}`);
   }
 
-  async function saveRecord(event: FormEvent<HTMLFormElement>) {
+  async function saveStockRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
     setSaving(true);
     setError("");
     const { error: saveError } = await supabase
       .from("policy_stock_records")
-      .insert({ policy_type: policyType, quantity: Number(quantity) });
+      .insert({ policy_type: stockForm.policy_type, quantity: Number(stockForm.quantity) });
 
     if (saveError) {
       setError(`Could not save stock record: ${saveError.message}`);
@@ -198,14 +349,56 @@ export default function Home() {
     }
     setModalOpen(false);
     setSaving(false);
-    setQuantity(1);
     await loadRecords();
   }
 
-  async function deleteRecord(id: string) {
-    if (!supabase || !window.confirm("Delete this stock record? This cannot be undone.")) return;
+  async function saveOutgoingRecord(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    const quantity = Number(outgoingForm.quantity);
+    const available = availableQuantity(outgoingForm.product, editingOutgoingId ?? undefined);
+    if (quantity > available) {
+      setError(`Only ${Math.max(available, 0)} ${outgoingForm.product.toLowerCase()} items are currently in stock.`);
+      return;
+    }
+    if (!outgoingForm.client_name.trim()) {
+      setError("Enter a client name.");
+      return;
+    }
+
+    setSaving(true);
     setError("");
-    const { error: deleteError } = await supabase.from("policy_stock_records").delete().eq("id", id);
+    const payload = {
+      client_name: outgoingForm.client_name.trim(),
+      product: outgoingForm.product,
+      quantity,
+      unit_price: Number(outgoingForm.unit_price),
+      srp_cost_amount: Number(outgoingForm.srp_cost_amount),
+      remarks: outgoingForm.remarks,
+    };
+    const result = editingOutgoingId
+      ? await supabase.from("policy_outgoing_records").update(payload).eq("id", editingOutgoingId)
+      : await supabase.from("policy_outgoing_records").insert(payload);
+
+    if (result.error) {
+      setError(`Could not save outgoing record: ${result.error.message}`);
+      setSaving(false);
+      return;
+    }
+    setModalOpen(false);
+    setSaving(false);
+    setEditingOutgoingId(null);
+    await loadRecords();
+  }
+
+  async function deleteStockRecord(record: StockRecord) {
+    if (!supabase || !window.confirm("Delete this stock record? This cannot be undone.")) return;
+    if (record.quantity > availableQuantity(record.policy_type)) {
+      setError("This stock record cannot be deleted because some of its items have already gone out.");
+      return;
+    }
+    setError("");
+    const { error: deleteError } = await supabase.from("policy_stock_records").delete().eq("id", record.id);
     if (deleteError) {
       setError(`Could not delete stock record: ${deleteError.message}`);
       return;
@@ -213,18 +406,41 @@ export default function Home() {
     await loadRecords();
   }
 
+  async function deleteOutgoingRecord(record: OutgoingRecord) {
+    if (!supabase || !window.confirm("Delete this outgoing record? Its quantity will return to stock.")) return;
+    setError("");
+    const { error: deleteError } = await supabase.from("policy_outgoing_records").delete().eq("id", record.id);
+    if (deleteError) {
+      setError(`Could not delete outgoing record: ${deleteError.message}`);
+      return;
+    }
+    await loadRecords();
+  }
+
   function exportCsv() {
-    const columns = ["Recorded at", "Policy", "Quantity"];
-    const rows = filteredRecords.map((record) => [
-      formatRecordedAt(record.recorded_at),
-      record.policy_type,
-      record.quantity,
-    ]);
+    const outgoingColumns = ["Date", "Client name", "Product", "Quantity", "Unit price (base)", "SRP / cost amount", "Total amount", "Remarks"];
+    const stockColumns = ["Recorded at", "Policy", "Quantity"];
+    const rows = view === "outgoing"
+      ? [outgoingColumns, ...filteredOutgoingRecords.map((record) => [
+        record.date,
+        record.client_name,
+        record.product,
+        record.quantity,
+        record.unit_price,
+        record.srp_cost_amount,
+        record.total_amount,
+        record.remarks,
+      ])]
+      : [stockColumns, ...filteredStockRecords.map((record) => [
+        formatRecordedAt(record.recorded_at),
+        record.policy_type,
+        record.quantity,
+      ])];
     const escape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
-    const csv = [columns, ...rows].map((row) => row.map(escape).join(",")).join("\r\n");
+    const csv = rows.map((row) => row.map(escape).join(",")).join("\r\n");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
-    link.download = "policy-stock.csv";
+    link.download = view === "outgoing" ? "policy-outgoing-records.csv" : "policy-stock-records.csv";
     link.click();
     URL.revokeObjectURL(link.href);
   }
@@ -279,7 +495,8 @@ export default function Home() {
       <aside className="sidebar">
         <a className="brand-lockup" href="#"><span className="brand-mark"><Icon name="shield" size={22} /></span><span>LOURDEZ</span></a>
         <div className="workspace-label">WORKSPACE</div>
-        <div className="nav-item active"><span className="nav-icon"><Icon name="shield" size={17} /></span> Policy stock <span className="nav-count">{records.length}</span></div>
+        <button className={`nav-item ${view === "stock" ? "active" : ""}`} onClick={() => { setView("stock"); setQuery(""); }}> <span className="nav-icon"><Icon name="shield" size={17} /></span> Policy stock</button>
+        <button className={`nav-item ${view === "outgoing" ? "active" : ""}`} onClick={() => { setView("outgoing"); setQuery(""); }}> <span className="nav-icon"><Icon name="arrow" size={17} /></span> Outgoing items</button>
         <div className="sidebar-bottom">
           <div className="sidebar-help"><span className="help-dot" /><div><strong>All caught up?</strong><span>Your stock records are saved securely.</span></div></div>
           <div className="account-row"><div className="avatar">A</div><div className="account-info"><strong>admin</strong><span>Superadmin</span></div><button className="icon-button logout-button" onClick={handleSignOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={17} /></button></div>
@@ -287,63 +504,152 @@ export default function Home() {
       </aside>
 
       <section className="main-panel">
-        <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>Policy stock</strong></div><div className="topbar-right"><span className="sync-status"><span /> Synced to Supabase</span><div className="top-avatar">A</div></div></header>
+        <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "stock" ? "Policy stock" : "Outgoing items"}</strong></div><div className="topbar-right"><span className="sync-status"><span /> Synced to Supabase</span><div className="top-avatar">A</div></div></header>
         <div className="page-content">
           <div className="page-heading">
-            <div><p className="eyebrow">POLICY INVENTORY</p><h1>Policy stock</h1><p className="page-subtitle">Track quantities for your four policy types.</p></div>
-            <button className="primary-button add-button" onClick={openNewStock}><Icon name="plus" size={17} /> Add stock</button>
+            <div><p className="eyebrow">{view === "stock" ? "POLICY INVENTORY" : "POLICY SALES"}</p><h1>{view === "stock" ? "Policy stock" : "Outgoing items"}</h1><p className="page-subtitle">{view === "stock" ? "Track on-hand quantities for your four policy types." : "Record policy items issued to clients and follow up on payment."}</p></div>
+            <button className="primary-button add-button" onClick={view === "stock" ? openNewStock : openNewOutgoing}><Icon name="plus" size={17} /> {view === "stock" ? "Add stock" : "Add outgoing"}</button>
+          </div>
+
+          <div className="mobile-view-switcher" role="tablist" aria-label="Policy records">
+            <button className={view === "stock" ? "active" : ""} onClick={() => { setView("stock"); setQuery(""); }}>Policy stock</button>
+            <button className={view === "outgoing" ? "active" : ""} onClick={() => { setView("outgoing"); setQuery(""); }}>Outgoing items</button>
           </div>
 
           {error && <div className="banner-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss error"><Icon name="close" size={16} /></button></div>}
 
-          <section className="summary-grid" aria-label="Policy stock quantities">
+          <section className="summary-grid" aria-label="On-hand policy stock">
             {POLICY_TYPES.map((type, index) => (
               <article className="summary-card" key={type}>
                 <div className="summary-top"><span className={`summary-icon ${["lavender", "mint", "peach", "mint"][index]}`}><Icon name="shield" size={18} /></span><span className="summary-label">{type.toUpperCase()}</span></div>
                 <div className="summary-value">{inventory.get(type) ?? 0}</div>
-                <div className="summary-foot">Total quantity in stock</div>
+                <div className="summary-foot">On hand after outgoing</div>
               </article>
             ))}
           </section>
 
-          <section className="records-section">
-            <div className="records-heading"><div><h2>Stock records</h2><p>{totalQuantity} total items across {records.length} stock records.</p></div><button className="secondary-button export-button" onClick={exportCsv} disabled={!filteredRecords.length}><Icon name="download" size={16} /> Export CSV</button></div>
-            <div className="table-toolbar">
-              <label className="search-field"><Icon name="search" size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search policy types…" aria-label="Search policy types" /></label>
-              <span className="result-count">{filteredRecords.length} {filteredRecords.length === 1 ? "record" : "records"}</span>
-            </div>
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>RECORDED AT</th><th>POLICY</th><th>QUANTITY</th><th><span className="sr-only">Actions</span></th></tr></thead>
-                <tbody>
-                  {loading ? <tr><td className="table-empty" colSpan={4}><span className="loader" /> Loading stock…</td></tr> :
-                    filteredRecords.length ? filteredRecords.map((record) => (
-                      <tr key={record.id}>
-                        <td className="date-cell">{formatRecordedAt(record.recorded_at)}</td>
-                        <td className="client-cell">{record.policy_type}</td>
-                        <td className="number-cell">{record.quantity}</td>
-                        <td><div className="row-actions"><button className="icon-button delete-action" onClick={() => void deleteRecord(record.id)} aria-label={`Delete ${record.policy_type} record`} title="Delete"><Icon name="trash" size={15} /></button></div></td>
-                      </tr>
-                    )) : <tr><td className="table-empty" colSpan={4}><div className="empty-state"><span className="empty-icon"><Icon name="shield" size={21} /></span><strong>{query ? "No matching records" : "Your stock desk is ready"}</strong><span>{query ? "Try another search." : "Add your first policy stock record to get started."}</span>{!query && <button className="text-button" onClick={openNewStock}><Icon name="plus" size={15} /> Add first stock record</button>}</div></td></tr>}
-                </tbody>
-              </table>
-            </div>
-            <div className="table-caption"><span><span className="secure-dot" /> Your policy stock is private to your account</span><span>Dates recorded automatically</span></div>
-          </section>
+          {view === "stock" ? (
+            <section className="records-section">
+              <div className="records-heading"><div><h2>Incoming stock records</h2><p>{totalQuantity} policy items currently on hand.</p></div><button className="secondary-button export-button" onClick={exportCsv} disabled={!filteredStockRecords.length}><Icon name="download" size={16} /> Export CSV</button></div>
+              <div className="table-toolbar">
+                <label className="search-field"><Icon name="search" size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search policy types…" aria-label="Search policy types" /></label>
+                <span className="result-count">{filteredStockRecords.length} {filteredStockRecords.length === 1 ? "record" : "records"}</span>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>RECORDED AT</th><th>POLICY</th><th>QUANTITY</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                  <tbody>
+                    {loading ? <tr><td className="table-empty" colSpan={4}><span className="loader" /> Loading stock…</td></tr> :
+                      filteredStockRecords.length ? filteredStockRecords.map((record) => (
+                        <tr key={record.id}>
+                          <td className="date-cell">{formatRecordedAt(record.recorded_at)}</td>
+                          <td className="client-cell">{record.policy_type}</td>
+                          <td className="number-cell">{record.quantity}</td>
+                          <td><div className="row-actions"><button className="icon-button delete-action" onClick={() => void deleteStockRecord(record)} aria-label={`Delete ${record.policy_type} stock record`} title="Delete"><Icon name="trash" size={15} /></button></div></td>
+                        </tr>
+                      )) : <tr><td className="table-empty" colSpan={4}><div className="empty-state"><span className="empty-icon"><Icon name="shield" size={21} /></span><strong>{query ? "No matching records" : "Your stock desk is ready"}</strong><span>{query ? "Try another search." : "Add your first policy stock record to get started."}</span>{!query && <button className="text-button" onClick={openNewStock}><Icon name="plus" size={15} /> Add first stock record</button>}</div></td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <div className="table-caption"><span><span className="secure-dot" /> Outgoing items reduce the on-hand quantity</span><span>Stock dates recorded automatically</span></div>
+            </section>
+          ) : (
+            <>
+            <section className="sales-chart-grid" aria-label="Outgoing quantity charts">
+              <article className="sales-chart-card">
+                <div className="chart-heading"><div><h2>Quantity sold over time</h2><p>Last 14 days · {totalSold} items total</p></div></div>
+                <div className="daily-chart" role="img" aria-label={`Quantity sold by day for the last 14 days. ${dailySales.map((day) => `${formatDate(day.key)}: ${day.quantity}`).join(", ")}`}>
+                  {dailySales.map((day) => (
+                    <div className="chart-day" key={day.key} title={`${formatDate(day.key)}: ${day.quantity} sold`}>
+                      <span className="chart-day-value">{day.quantity || ""}</span>
+                      <div className="chart-bar-plot"><span className="chart-bar-fill" style={{ height: `${(day.quantity / maxDailySales) * 100}%` }} /></div>
+                      <span className="chart-day-label">{day.label}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="chart-axis-caption">Date of outgoing record</p>
+              </article>
+              <article className="sales-chart-card">
+                <div className="chart-heading"><div><h2>Total sold by policy</h2><p>{totalSold} items across all records</p></div></div>
+                <div className="policy-chart">
+                  {POLICY_TYPES.map((policy) => {
+                    const quantity = soldByPolicy.get(policy) ?? 0;
+                    return (
+                      <div className="policy-chart-row" key={policy}>
+                        <div className="policy-chart-label"><span>{policy}</span><strong>{quantity}</strong></div>
+                        <div className="policy-chart-track"><span style={{ width: `${(quantity / maxPolicySales) * 100}%` }} /></div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </article>
+            </section>
+            <section className="records-section">
+              <div className="records-heading"><div><h2>Outgoing records</h2><p>Search, update, and track each policy issue and its payment status.</p></div><button className="secondary-button export-button" onClick={exportCsv} disabled={!filteredOutgoingRecords.length}><Icon name="download" size={16} /> Export CSV</button></div>
+              <div className="table-toolbar">
+                <label className="search-field"><Icon name="search" size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search client, policy, or status…" aria-label="Search outgoing records" /></label>
+                <select className="status-select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} aria-label="Filter by payment status"><option>All statuses</option><option>Paid</option><option>Unpaid</option></select>
+                <span className="result-count">{filteredOutgoingRecords.length} {filteredOutgoingRecords.length === 1 ? "record" : "records"}</span>
+              </div>
+              <div className="table-wrap">
+                <table className="wide-table">
+                  <thead><tr><th>DATE</th><th>CLIENT NAME</th><th>PRODUCT</th><th>QTY</th><th>UNIT PRICE (BASE)</th><th>SRP / COST</th><th>TOTAL AMOUNT</th><th>REMARKS</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                  <tbody>
+                    {loading ? <tr><td className="table-empty" colSpan={9}><span className="loader" /> Loading outgoing records…</td></tr> :
+                      filteredOutgoingRecords.length ? filteredOutgoingRecords.map((record) => (
+                        <tr key={record.id}>
+                          <td className="date-cell">{formatDate(record.date)}</td>
+                          <td className="client-cell">{record.client_name}</td>
+                          <td>{record.product}</td>
+                          <td className="number-cell">{record.quantity}</td>
+                          <td>{formatCurrency(Number(record.unit_price))}</td>
+                          <td>{formatCurrency(Number(record.srp_cost_amount))}</td>
+                          <td className="total-cell">{formatCurrency(Number(record.total_amount))}</td>
+                          <td><span className={`status-pill ${record.remarks.toLowerCase()}`}><span />{record.remarks}</span></td>
+                          <td><div className="row-actions"><button className="icon-button" onClick={() => openEditOutgoing(record)} aria-label={`Edit outgoing record for ${record.client_name}`} title="Edit"><Icon name="edit" size={15} /></button><button className="icon-button delete-action" onClick={() => void deleteOutgoingRecord(record)} aria-label={`Delete outgoing record for ${record.client_name}`} title="Delete"><Icon name="trash" size={15} /></button></div></td>
+                        </tr>
+                      )) : <tr><td className="table-empty" colSpan={9}><div className="empty-state"><span className="empty-icon"><Icon name="shield" size={21} /></span><strong>{query || statusFilter !== "All statuses" ? "No matching records" : "No outgoing items yet"}</strong><span>{query || statusFilter !== "All statuses" ? "Try another search or filter." : "Record your first policy item going out."}</span>{!query && statusFilter === "All statuses" && <button className="text-button" onClick={openNewOutgoing}><Icon name="plus" size={15} /> Add outgoing item</button>}</div></td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <div className="table-caption"><span><span className="secure-dot" /> Outgoing quantity is deducted from stock</span><span>Dates recorded automatically</span></div>
+            </section>
+            </>
+          )}
           <footer className="page-footer">Made for a more organized workday <span>✦</span></footer>
         </div>
       </section>
 
       {modalOpen && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalOpen(false); }}>
         <section className="record-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-          <div className="modal-heading"><div><p className="eyebrow">ADD TO YOUR STOCK</p><h2 id="modal-title">New stock record</h2><p>Date and time are added automatically.</p></div><button className="icon-button modal-close" onClick={() => setModalOpen(false)} aria-label="Close"><Icon name="close" size={19} /></button></div>
-          <form onSubmit={saveRecord}>
-            <div className="form-grid">
-              <label className="full-field">Policy type<select value={policyType} onChange={(event) => setPolicyType(event.target.value as PolicyType)}>{POLICY_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label>
-              <label className="full-field">Quantity<input type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(Number(event.target.value))} required /></label>
-            </div>
-            <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModalOpen(false)}>Cancel</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : "Save record"}<Icon name="arrow" size={15} /></button></div>
-          </form>
+          {view === "stock" ? (
+            <>
+              <div className="modal-heading"><div><p className="eyebrow">ADD TO YOUR STOCK</p><h2 id="modal-title">New stock record</h2><p>Date and time are added automatically.</p></div><button className="icon-button modal-close" onClick={() => setModalOpen(false)} aria-label="Close"><Icon name="close" size={19} /></button></div>
+              <form onSubmit={saveStockRecord}>
+                <div className="form-grid">
+                  <label className="full-field">Policy type<select value={stockForm.policy_type} onChange={(event) => setStockForm({ ...stockForm, policy_type: event.target.value as PolicyType })}>{POLICY_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label>
+                  <label className="full-field">Quantity<input type="number" min="1" step="1" value={stockForm.quantity} onChange={(event) => setStockForm({ ...stockForm, quantity: Number(event.target.value) })} required /></label>
+                </div>
+                <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModalOpen(false)}>Cancel</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : "Save record"}<Icon name="arrow" size={15} /></button></div>
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="modal-heading"><div><p className="eyebrow">{editingOutgoingId ? "UPDATE OUTGOING ITEM" : "RECORD AN OUTGOING ITEM"}</p><h2 id="modal-title">{editingOutgoingId ? "Edit outgoing record" : "New outgoing record"}</h2><p>Date is recorded automatically when saved.</p></div><button className="icon-button modal-close" onClick={() => setModalOpen(false)} aria-label="Close"><Icon name="close" size={19} /></button></div>
+              <form onSubmit={saveOutgoingRecord}>
+                <div className="form-grid">
+                  <label className="full-field">Client name<input value={outgoingForm.client_name} onChange={(event) => setOutgoingForm({ ...outgoingForm, client_name: event.target.value })} maxLength={120} required /></label>
+                  <label className="full-field">Product / policy<select value={outgoingForm.product} onChange={(event) => setOutgoingForm({ ...outgoingForm, product: event.target.value as PolicyType })}>{POLICY_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label>
+                  <label>Quantity<input type="number" min="1" step="1" value={outgoingForm.quantity} onChange={(event) => setOutgoingForm({ ...outgoingForm, quantity: Number(event.target.value) })} required /></label>
+                  <label>Unit price / base price (₱)<input type="number" min="0" step="0.01" value={outgoingForm.unit_price} onChange={(event) => setOutgoingForm({ ...outgoingForm, unit_price: Number(event.target.value) })} required /></label>
+                  <label>SRP / cost amount (₱)<input type="number" min="0" step="0.01" value={outgoingForm.srp_cost_amount} onChange={(event) => setOutgoingForm({ ...outgoingForm, srp_cost_amount: Number(event.target.value) })} required /></label>
+                  <label>Remarks<select value={outgoingForm.remarks} onChange={(event) => setOutgoingForm({ ...outgoingForm, remarks: event.target.value as PaymentStatus })}><option>Unpaid</option><option>Paid</option></select></label>
+                </div>
+                <div className="calculated-total"><span>Total amount <small>Quantity × SRP / cost amount</small></span><strong>{formatCurrency(Number(outgoingForm.quantity) * Number(outgoingForm.srp_cost_amount))}</strong></div>
+                <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModalOpen(false)}>Cancel</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : editingOutgoingId ? "Save changes" : "Save outgoing"}<Icon name="arrow" size={15} /></button></div>
+              </form>
+            </>
+          )}
         </section>
       </div>}
     </main>

@@ -1,6 +1,6 @@
 # Lourdez — policy stock
 
-A private workspace for tracking policy stock quantities for Privacy, Motorcycle, Tricycle, and Truck policies. Each stock record gets its date and time automatically. Built with Next.js and Supabase, ready to deploy on Vercel.
+A private workspace for tracking stock and outgoing policy records for Privacy, Motorcycle, Tricycle, and Truck policies. Stock dates are recorded automatically; outgoing quantities reduce on-hand stock. Built with Next.js and Supabase, ready to deploy on Vercel.
 
 ## Run locally
 
@@ -22,7 +22,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 NEXT_PUBLIC_SUPERADMIN_EMAIL=admin@your-domain.com
 ```
 
-The SQL schema creates the `policy_stock_records` table and enables row-level security. Each signed-in user can access only their own stock records. The old `insurance_records` table, if present, is left untouched; new policy-stock data is stored separately. Do not put a Supabase `service_role` key in this app or in a `NEXT_PUBLIC_` variable.
+The SQL schema creates the `policy_stock_records` and `policy_outgoing_records` tables and enables row-level security. Each signed-in user can access only their own records. Outgoing dates default to the current date, total amounts are calculated as quantity × SRP / cost amount (unit price is a separate base price), and database checks prevent outgoing quantities from exceeding available stock. The outgoing view charts quantities sold over the last 14 days and totals by policy. The old `insurance_records` table, if present, is left untouched. Do not put a Supabase `service_role` key in this app or in a `NEXT_PUBLIC_` variable.
 
 The database only accepts the four policy types listed above and automatically sets each record's timestamp.
 
