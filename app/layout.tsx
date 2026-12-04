@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Lourdez | Insurance inventory",
-  description: "A simple car insurance sales and payment tracker.",
+  title: "Lourdez | Policy stock",
+  description: "Track policy stock quantities and recorded dates.",
 };
 
 export default function RootLayout({
