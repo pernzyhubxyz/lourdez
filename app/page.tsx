@@ -120,6 +120,10 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [view, setView] = useState<View>("stock");
+  const [showDailyChart, setShowDailyChart] = useState(true);
+  const [showPolicyChart, setShowPolicyChart] = useState(true);
+  const [darkMode, setDarkMode] = useState(false);
+  const [themeLoaded, setThemeLoaded] = useState(false);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All statuses" | PaymentStatus>("All statuses");
   const [modalOpen, setModalOpen] = useState(false);
@@ -130,6 +134,17 @@ export default function Home() {
   const [outgoingForm, setOutgoingForm] = useState<OutgoingForm>(emptyOutgoingForm);
   const [editingOutgoingId, setEditingOutgoingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setDarkMode(window.localStorage.getItem("lourdez-dark-mode") === "true");
+    setThemeLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (themeLoaded) {
+      window.localStorage.setItem("lourdez-dark-mode", String(darkMode));
+    }
+  }, [darkMode, themeLoaded]);
 
   const loadRecords = useCallback(async () => {
     if (!supabase) return;
@@ -491,7 +506,7 @@ export default function Home() {
   }
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell${darkMode ? " dark-mode" : ""}`}>
       <aside className="sidebar">
         <a className="brand-lockup" href="#"><span className="brand-mark"><Icon name="shield" size={22} /></span><span>LOURDEZ</span></a>
         <div className="workspace-label">WORKSPACE</div>
@@ -504,7 +519,7 @@ export default function Home() {
       </aside>
 
       <section className="main-panel">
-        <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "stock" ? "Policy stock" : "Outgoing items"}</strong></div><div className="topbar-right"><span className="sync-status"><span /> Synced to Supabase</span><div className="top-avatar">A</div></div></header>
+        <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "stock" ? "Policy stock" : "Outgoing items"}</strong></div><div className="topbar-right"><button className="theme-toggle" type="button" role="switch" aria-checked={darkMode} onClick={() => setDarkMode((current) => !current)}><span className="theme-toggle-track"><span /></span><span>{darkMode ? "Dark" : "Light"} mode</span></button><span className="sync-status"><span /> Synced to Supabase</span><div className="top-avatar">A</div></div></header>
         <div className="page-content">
           <div className="page-heading">
             <div><p className="eyebrow">{view === "stock" ? "POLICY INVENTORY" : "POLICY SALES"}</p><h1>{view === "stock" ? "Policy stock" : "Outgoing items"}</h1><p className="page-subtitle">{view === "stock" ? "Track on-hand quantities for your four policy types." : "Record policy items issued to clients and follow up on payment."}</p></div>
@@ -555,8 +570,13 @@ export default function Home() {
             </section>
           ) : (
             <>
-            <section className="sales-chart-grid" aria-label="Outgoing quantity charts">
-              <article className="sales-chart-card">
+            <div className="chart-toggle-toolbar" role="group" aria-label="Outgoing chart visibility">
+              <span>Charts</span>
+              <button type="button" aria-pressed={showDailyChart} onClick={() => setShowDailyChart((visible) => !visible)}>Quantity sold over time</button>
+              <button type="button" aria-pressed={showPolicyChart} onClick={() => setShowPolicyChart((visible) => !visible)}>Total sold by policy</button>
+            </div>
+            {(showDailyChart || showPolicyChart) && <section className={`sales-chart-grid${showDailyChart !== showPolicyChart ? " single-chart" : ""}`} aria-label="Outgoing quantity charts">
+              {showDailyChart && <article className="sales-chart-card">
                 <div className="chart-heading"><div><h2>Quantity sold over time</h2><p>Last 14 days · {totalSold} items total</p></div></div>
                 <div className="daily-chart" role="img" aria-label={`Quantity sold by day for the last 14 days. ${dailySales.map((day) => `${formatDate(day.key)}: ${day.quantity}`).join(", ")}`}>
                   {dailySales.map((day) => (
@@ -568,8 +588,8 @@ export default function Home() {
                   ))}
                 </div>
                 <p className="chart-axis-caption">Date of outgoing record</p>
-              </article>
-              <article className="sales-chart-card">
+              </article>}
+              {showPolicyChart && <article className="sales-chart-card">
                 <div className="chart-heading"><div><h2>Total sold by policy</h2><p>{totalSold} items across all records</p></div></div>
                 <div className="policy-chart">
                   {POLICY_TYPES.map((policy) => {
@@ -582,8 +602,8 @@ export default function Home() {
                     );
                   })}
                 </div>
-              </article>
-            </section>
+              </article>}
+            </section>}
             <section className="records-section">
               <div className="records-heading"><div><h2>Outgoing records</h2><p>Search, update, and track each policy issue and its payment status.</p></div><button className="secondary-button export-button" onClick={exportCsv} disabled={!filteredOutgoingRecords.length}><Icon name="download" size={16} /> Export CSV</button></div>
               <div className="table-toolbar">
