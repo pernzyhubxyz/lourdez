@@ -132,6 +132,7 @@ export default function Home() {
   const [view, setView] = useState<View>("stock");
   const [showDailyChart, setShowDailyChart] = useState(true);
   const [showPolicyChart, setShowPolicyChart] = useState(true);
+  const [showProfitChart, setShowProfitChart] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [themeLoaded, setThemeLoaded] = useState(false);
   const [query, setQuery] = useState("");
@@ -323,6 +324,27 @@ export default function Home() {
         { primaryBill: 0, totalCost: 0, profit: 0 },
       ),
     [profitRecords],
+  );
+  const profitByPolicy = useMemo(() => {
+    const totals = new Map(
+      POLICY_TYPES.map((policy) => [policy, { primaryBill: 0, totalCost: 0, profit: 0 }]),
+    );
+    profitRecords.forEach((record) => {
+      const totalsForPolicy = totals.get(record.product);
+      if (!totalsForPolicy) return;
+      totalsForPolicy.primaryBill += record.primaryBill;
+      totalsForPolicy.totalCost += record.totalCost;
+      totalsForPolicy.profit += record.profit;
+    });
+    return totals;
+  }, [profitRecords]);
+  const maxProfitChartValue = Math.max(
+    1,
+    ...Array.from(profitByPolicy.values()).flatMap(({ primaryBill, totalCost, profit }) => [
+      Math.abs(primaryBill),
+      Math.abs(totalCost),
+      Math.abs(profit),
+    ]),
   );
   const maxDailySales = Math.max(1, ...dailySales.map((day) => day.quantity));
   const maxPolicySales = Math.max(1, ...Array.from(soldByPolicy.values()));
@@ -740,6 +762,55 @@ export default function Home() {
             </>
           ) : (
             <>
+              <div className="chart-toggle-toolbar profit-chart-toggle" role="group" aria-label="Profit chart visibility">
+                <span>Chart</span>
+                <button type="button" aria-pressed={showProfitChart} onClick={() => setShowProfitChart((visible) => !visible)}>
+                  {showProfitChart ? "Hide profit chart" : "Show profit chart"}
+                </button>
+              </div>
+              {showProfitChart && <section className="sales-chart-card profit-chart-card" aria-label="Profit amounts by policy">
+                <div className="chart-heading">
+                  <div><h2>Profit breakdown by policy</h2><p>Primary bill, total cost, and profit for outgoing items</p></div>
+                </div>
+                <div className="profit-chart-legend" aria-hidden="true">
+                  <span><i className="profit-legend-primary" />Primary bill</span>
+                  <span><i className="profit-legend-cost" />Total cost</span>
+                  <span><i className="profit-legend-profit" />Profit</span>
+                </div>
+                <div className="profit-chart">
+                  {POLICY_TYPES.map((policy) => {
+                    const amounts = profitByPolicy.get(policy) ?? { primaryBill: 0, totalCost: 0, profit: 0 };
+                    return (
+                      <div className="profit-chart-row" key={policy}>
+                        <strong>{policy}</strong>
+                        {([
+                          ["Primary bill", amounts.primaryBill, "primary"],
+                          ["Total cost", amounts.totalCost, "cost"],
+                          ["Profit", amounts.profit, "profit"],
+                        ] as const).map(([label, amount, kind]) => {
+                          const width = Math.abs(amount) / maxProfitChartValue * 50;
+                          return (
+                            <div className="profit-chart-measure" key={label}>
+                              <span>{label}</span>
+                              <div className="profit-chart-track" role="img" aria-label={`${policy} ${label}: ${formatCurrency(amount)}`}>
+                                <i className="profit-chart-zero" />
+                                <i
+                                  className={`profit-chart-bar ${kind}${amount < 0 ? " negative" : ""}`}
+                                  style={{
+                                    left: amount < 0 ? `${50 - width}%` : "50%",
+                                    width: `${width}%`,
+                                  }}
+                                />
+                              </div>
+                              <strong>{formatCurrency(amount)}</strong>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>}
               <section className="summary-grid profit-summary" aria-label="Profit totals">
                 <article className="summary-card">
                   <div className="summary-top"><span className="summary-label">TOTAL PRIMARY BILL</span></div>
@@ -856,7 +927,7 @@ export default function Home() {
                     })}
                   </select></label>
                   <label>Quantity<input type="number" min="1" step="1" value={outgoingForm.quantity} onChange={(event) => setOutgoingForm({ ...outgoingForm, quantity: Number(event.target.value) })} required /></label>
-                  <label>Unit price / base price (₱)<input type="text" value={formatCurrency(Number(outgoingForm.unit_price))} readOnly aria-readonly="true" /></label>
+                  <label>Unit price / base price (₱)<output className="readonly-price" aria-label={`Unit price / base price: ${formatCurrency(Number(outgoingForm.unit_price))}`}>{formatCurrency(Number(outgoingForm.unit_price))}</output></label>
                   <label>SRP / cost amount (₱)<input type="number" min="0" step="0.01" value={outgoingForm.srp_cost_amount} onChange={(event) => setOutgoingForm({ ...outgoingForm, srp_cost_amount: Number(event.target.value) })} required /></label>
                   <label>Remarks<select value={outgoingForm.remarks} onChange={(event) => setOutgoingForm({ ...outgoingForm, remarks: event.target.value as PaymentStatus })}><option>Unpaid</option><option>Paid</option></select></label>
                 </div>
