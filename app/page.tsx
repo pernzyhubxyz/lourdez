@@ -1030,9 +1030,12 @@ export default function Home() {
                     });
                   }} required>
                     <option value="">Select a {outgoingForm.product.toLowerCase()} batch</option>
-                    {stockRecords.filter((record) => record.policy_type === outgoingForm.product).map((record) => {
+                    {stockRecords.filter((record) =>
+                      record.policy_type === outgoingForm.product &&
+                      availableQuantityForStock(record.id, editingOutgoingId ?? undefined) > 0,
+                    ).map((record) => {
                       const available = availableQuantityForStock(record.id, editingOutgoingId ?? undefined);
-                      return <option key={record.id} value={record.id} disabled={available <= 0}>
+                      return <option key={record.id} value={record.id}>
                         {record.policy_type} · {formatCurrency(Number(record.unit_price))} · {available} available · {formatRecordedAt(record.recorded_at)}
                       </option>;
                     })}
