@@ -13,6 +13,7 @@ const POLICY_TYPES = [
 type PolicyType = (typeof POLICY_TYPES)[number];
 type PaymentStatus = "Paid" | "Unpaid";
 type View = "stock" | "outgoing" | "profit";
+type ProfitPeriod = "weekly" | "monthly" | "quarterly" | "yearly";
 
 type StockRecord = {
   id: string;
@@ -133,6 +134,9 @@ export default function Home() {
   const [showDailyChart, setShowDailyChart] = useState(true);
   const [showPolicyChart, setShowPolicyChart] = useState(true);
   const [showProfitChart, setShowProfitChart] = useState(false);
+  const [showProfitTimeChart, setShowProfitTimeChart] = useState(false);
+  const [profitPeriod, setProfitPeriod] = useState<ProfitPeriod>("monthly");
+  const [profitMonth, setProfitMonth] = useState("all");
   const [darkMode, setDarkMode] = useState(false);
   const [themeLoaded, setThemeLoaded] = useState(false);
   const [query, setQuery] = useState("");
@@ -313,9 +317,20 @@ export default function Home() {
       }),
     [outgoingRecords],
   );
+  const availableProfitMonths = useMemo(
+    () => Array.from(new Set(outgoingRecords.map((record) => record.date.slice(0, 7)))).sort().reverse(),
+    [outgoingRecords],
+  );
+  const filteredProfitRecords = useMemo(
+    () =>
+      profitMonth === "all"
+        ? profitRecords
+        : profitRecords.filter((record) => record.date.startsWith(`${profitMonth}-`)),
+    [profitRecords, profitMonth],
+  );
   const profitTotals = useMemo(
     () =>
-      profitRecords.reduce(
+      filteredProfitRecords.reduce(
         (totals, record) => ({
           primaryBill: totals.primaryBill + record.primaryBill,
           totalCost: totals.totalCost + record.totalCost,
@@ -323,13 +338,13 @@ export default function Home() {
         }),
         { primaryBill: 0, totalCost: 0, profit: 0 },
       ),
-    [profitRecords],
+    [filteredProfitRecords],
   );
   const profitByPolicy = useMemo(() => {
     const totals = new Map(
       POLICY_TYPES.map((policy) => [policy, { primaryBill: 0, totalCost: 0, profit: 0 }]),
     );
-    profitRecords.forEach((record) => {
+    filteredProfitRecords.forEach((record) => {
       const totalsForPolicy = totals.get(record.product);
       if (!totalsForPolicy) return;
       totalsForPolicy.primaryBill += record.primaryBill;
@@ -337,7 +352,42 @@ export default function Home() {
       totalsForPolicy.profit += record.profit;
     });
     return totals;
-  }, [profitRecords]);
+  }, [filteredProfitRecords]);
+  const profitByPeriod = useMemo(() => {
+    const totals = new Map<string, number>();
+    filteredProfitRecords.forEach((record) => {
+      const date = new Date(`${record.date}T00:00:00`);
+      const year = date.getFullYear();
+      const month = date.getMonth();
+      let key: string;
+      if (profitPeriod === "weekly") {
+        date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+        key = dateKey(date);
+      } else if (profitPeriod === "monthly") {
+        key = `${year}-${String(month + 1).padStart(2, "0")}`;
+      } else if (profitPeriod === "quarterly") {
+        key = `${year}-Q${Math.floor(month / 3) + 1}`;
+      } else {
+        key = String(year);
+      }
+      totals.set(key, (totals.get(key) ?? 0) + record.profit);
+    });
+
+    return Array.from(totals, ([key, profit]) => {
+      let label = key;
+      if (profitPeriod === "weekly") {
+        label = `Week of ${formatDate(key)}`;
+      } else if (profitPeriod === "monthly") {
+        label = new Date(`${key}-01T00:00:00`).toLocaleDateString("en-PH", {
+          month: "long",
+          year: "numeric",
+        });
+      } else if (profitPeriod === "quarterly") {
+        label = `Quarter ${key.slice(-1)}, ${key.slice(0, 4)}`;
+      }
+      return { key, label, profit };
+    }).sort((first, second) => first.key.localeCompare(second.key));
+  }, [filteredProfitRecords, profitPeriod]);
   const maxProfitChartValue = Math.max(
     1,
     ...Array.from(profitByPolicy.values()).flatMap(({ primaryBill, totalCost, profit }) => [
@@ -346,6 +396,7 @@ export default function Home() {
       Math.abs(profit),
     ]),
   );
+  const maxPeriodProfit = Math.max(1, ...profitByPeriod.map((period) => Math.abs(period.profit)));
   const maxDailySales = Math.max(1, ...dailySales.map((day) => day.quantity));
   const maxPolicySales = Math.max(1, ...Array.from(soldByPolicy.values()));
 
@@ -762,11 +813,30 @@ export default function Home() {
             </>
           ) : (
             <>
-              <div className="chart-toggle-toolbar profit-chart-toggle" role="group" aria-label="Profit chart visibility">
-                <span>Chart</span>
-                <button type="button" aria-pressed={showProfitChart} onClick={() => setShowProfitChart((visible) => !visible)}>
-                  {showProfitChart ? "Hide profit chart" : "Show profit chart"}
-                </button>
+              <div className="profit-controls">
+                <label className="profit-month-filter">
+                  Filter by month
+                  <select value={profitMonth} onChange={(event) => setProfitMonth(event.target.value)}>
+                    <option value="all">All months</option>
+                    {availableProfitMonths.map((month) => (
+                      <option key={month} value={month}>
+                        {new Date(`${month}-01T00:00:00`).toLocaleDateString("en-PH", {
+                          month: "long",
+                          year: "numeric",
+                        })}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="chart-toggle-toolbar profit-chart-toggle" role="group" aria-label="Profit chart visibility">
+                  <span>Charts</span>
+                  <button type="button" aria-pressed={showProfitChart} onClick={() => setShowProfitChart((visible) => !visible)}>
+                    {showProfitChart ? "Hide by-policy chart" : "Show by-policy chart"}
+                  </button>
+                  <button type="button" aria-pressed={showProfitTimeChart} onClick={() => setShowProfitTimeChart((visible) => !visible)}>
+                    {showProfitTimeChart ? "Hide time chart" : "Show time chart"}
+                  </button>
+                </div>
               </div>
               {showProfitChart && <section className="sales-chart-card profit-chart-card" aria-label="Profit amounts by policy">
                 <div className="chart-heading">
@@ -811,6 +881,41 @@ export default function Home() {
                   })}
                 </div>
               </section>}
+              {showProfitTimeChart && <section className="sales-chart-card profit-chart-card" aria-label={`${profitPeriod} profit totals`}>
+                <div className="chart-heading">
+                  <div><h2>Profit over time</h2><p>Profit totals grouped by {profitPeriod === "weekly" ? "week" : profitPeriod === "monthly" ? "month" : profitPeriod === "quarterly" ? "quarter" : "year"}</p></div>
+                </div>
+                <div className="chart-toggle-toolbar profit-period-toggle" role="group" aria-label="Profit chart time period">
+                  {(["weekly", "monthly", "quarterly", "yearly"] as const).map((period) => (
+                    <button
+                      key={period}
+                      type="button"
+                      aria-pressed={profitPeriod === period}
+                      onClick={() => setProfitPeriod(period)}
+                    >
+                      {period.charAt(0).toUpperCase() + period.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                {profitByPeriod.length ? <div className="period-profit-chart">
+                  {profitByPeriod.map(({ key, label, profit }) => {
+                    const width = Math.abs(profit) / maxPeriodProfit * 50;
+                    return (
+                      <div className="period-profit-row" key={key}>
+                        <strong>{label}</strong>
+                        <div className="profit-chart-track" role="img" aria-label={`${label} profit: ${formatCurrency(profit)}`}>
+                          <i className="profit-chart-zero" />
+                          <i
+                            className={`profit-chart-bar profit${profit < 0 ? " negative" : ""}`}
+                            style={{ left: profit < 0 ? `${50 - width}%` : "50%", width: `${width}%` }}
+                          />
+                        </div>
+                        <span>{formatCurrency(profit)}</span>
+                      </div>
+                    );
+                  })}
+                </div> : <div className="period-profit-empty">No profit records for this month filter.</div>}
+              </section>}
               <section className="summary-grid profit-summary" aria-label="Profit totals">
                 <article className="summary-card">
                   <div className="summary-top"><span className="summary-label">TOTAL PRIMARY BILL</span></div>
@@ -837,7 +942,7 @@ export default function Home() {
                     <thead><tr><th>DATE</th><th>CLIENT NAME</th><th>POLICY</th><th>QTY</th><th>UNIT PRICE (BASE)</th><th>PRIMARY BILL</th><th>SRP / COST</th><th>TOTAL COST</th><th>PROFIT</th></tr></thead>
                     <tbody>
                       {loading ? <tr><td className="table-empty" colSpan={9}><span className="loader" /> Loading profit records…</td></tr> :
-                        profitRecords.length ? profitRecords.map((record) => (
+                        filteredProfitRecords.length ? filteredProfitRecords.map((record) => (
                           <tr key={record.id}>
                             <td className="date-cell">{formatDate(record.date)}</td>
                             <td className="client-cell">{record.client_name}</td>
@@ -849,7 +954,7 @@ export default function Home() {
                             <td>{formatCurrency(record.totalCost)}</td>
                             <td className="total-cell">{formatCurrency(record.profit)}</td>
                           </tr>
-                        )) : <tr><td className="table-empty" colSpan={9}><div className="empty-state"><span className="empty-icon"><Icon name="shield" size={21} /></span><strong>No profit records yet</strong><span>Outgoing records will appear here with their calculated totals.</span></div></td></tr>}
+                        )) : <tr><td className="table-empty" colSpan={9}><div className="empty-state"><span className="empty-icon"><Icon name="shield" size={21} /></span><strong>{profitMonth === "all" ? "No profit records yet" : "No profit records for this month"}</strong><span>{profitMonth === "all" ? "Outgoing records will appear here with their calculated totals." : "Choose another month or select all months."}</span></div></td></tr>}
                     </tbody>
                   </table>
                 </div>

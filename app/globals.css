@@ -128,8 +128,17 @@ a { color: inherit; text-decoration: none; }
 .policy-picker-buttons button { min-height: 34px; padding: 5px 8px; color: #68736d; background: #fff; border: 1px solid #e4e9e5; border-radius: 5px; font-size: 9px; }
 .policy-picker-buttons button[aria-pressed="true"] { color: var(--green); background: #edf4ef; border-color: #d7e5da; font-weight: 600; }
 .profit-table { min-width: 1080px; }
-.profit-chart-toggle { margin-top: 0; }
+.profit-controls { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.profit-month-filter { display: flex; min-width: 180px; flex-direction: column; gap: 6px; color: #68736d; font-size: 9px; font-weight: 600; }
+.profit-month-filter select { height: 33px; padding: 0 27px 0 10px; color: #626c67; background-color: white; border: 1px solid #e7ebe8; border-radius: 5px; outline: 0; font-size: 10px; }
+.profit-chart-toggle { margin: 0; }
 .profit-chart-card { margin-bottom: 20px; }
+.profit-period-toggle { margin: 0 0 14px; }
+.period-profit-chart { display: flex; flex-direction: column; gap: 10px; }
+.period-profit-row { display: grid; grid-template-columns: minmax(125px, 190px) minmax(90px, 1fr) minmax(85px, 110px); align-items: center; gap: 12px; color: #68736d; font-size: 9px; }
+.period-profit-row > strong { color: #42584a; font-size: 9px; font-weight: 600; }
+.period-profit-row > span { color: #58665d; font-size: 9px; font-weight: 600; text-align: right; }
+.period-profit-empty { padding: 14px 0; color: #89938d; font-size: 10px; text-align: center; }
 .profit-chart-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: -5px 0 17px; color: #68736d; font-size: 9px; }
 .profit-chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .profit-chart-legend i { width: 9px; height: 9px; border-radius: 2px; }
@@ -313,6 +322,11 @@ tbody tr:hover .row-actions { opacity: 1; }
 .dark-mode .status-pill.paid { color: #b5dfbf; background: #2b4031; }
 .dark-mode .status-pill.unpaid { color: #e4c28e; background: #423725; }
 .dark-mode .policy-chart-track { background: #354139; }
+.dark-mode .profit-month-filter { color: #c4d0c7; }
+.dark-mode .profit-month-filter select { color: #e3ebe5; background: #1b221e; border-color: #3b4840; }
+.dark-mode .period-profit-row > strong,
+.dark-mode .period-profit-row > span,
+.dark-mode .period-profit-empty { color: #d3ddd5; }
 .dark-mode .profit-chart-legend,
 .dark-mode .profit-chart-measure { color: #aab6ad; }
 .dark-mode .profit-chart-row > strong,
@@ -377,6 +391,12 @@ tbody tr:hover .row-actions { opacity: 1; }
   .summary-card { padding: 12px; }
   .profit-chart-measure { grid-template-columns: 65px minmax(45px, 1fr) 78px; gap: 6px; font-size: 7px; }
   .profit-chart-measure > strong { font-size: 7px; }
+  .profit-controls { align-items: stretch; flex-direction: column; }
+  .profit-chart-toggle { margin: 0; }
+  .profit-month-filter { width: 100%; }
+  .period-profit-row { grid-template-columns: minmax(90px, 1fr) minmax(55px, 1.5fr) minmax(75px, auto); gap: 7px; font-size: 7px; }
+  .period-profit-row > strong,
+  .period-profit-row > span { font-size: 7px; }
   .summary-icon { width: 27px; height: 27px; }
   .summary-label { font-size: 7px; letter-spacing: .5px; }
   .summary-value { margin-top: 11px; font-size: 19px; }
