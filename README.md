@@ -10,7 +10,7 @@ A private workspace for tracking stock and outgoing policy records for Privacy, 
 4. Run `supabase/schema.sql` in your Supabase project's SQL Editor.
 5. Start the app with `npm run dev`.
 
-Create the superadmin user in Supabase Authentication with the email configured in `NEXT_PUBLIC_SUPERADMIN_EMAIL`. Sign in to the app with the username `admin` and that user's Supabase password. Registration is not available in the app.
+Create the superadmin user in Supabase Authentication with the email configured in `NEXT_PUBLIC_SUPERADMIN_EMAIL`. Sign in to the app with the username `admin` and that user's Supabase password. The sign-in checkbox can keep the secure session on this device or limit it to the current browser session; the app never stores the password. Registration is not available in the app.
 
 ## Supabase setup
 

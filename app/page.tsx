@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { supabase, supabaseConfigMissing } from "@/lib/supabase";
+import { setAuthPersistence, supabase, supabaseConfigMissing } from "@/lib/supabase";
 
 const POLICY_TYPES = [
   "Privacy Policy",
@@ -129,6 +129,7 @@ export default function Home() {
   const [authLoading, setAuthLoading] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState("");
   const [view, setView] = useState<View>("stock");
   const [showDailyChart, setShowDailyChart] = useState(true);
@@ -485,6 +486,7 @@ export default function Home() {
     }
 
     setAuthLoading(true);
+    setAuthPersistence(rememberMe);
     const { error: authError } = await supabase.auth.signInWithPassword({ email: SUPERADMIN_EMAIL, password });
     if (authError) setError(`Could not sign in: ${authError.message}`);
     setAuthLoading(false);
@@ -669,6 +671,10 @@ export default function Home() {
             <form onSubmit={handleAuth} className="auth-form">
               <label>Account<input type="text" autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="admin" required /></label>
               <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+              <label className="remember-me">
+                <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
+                <span>Keep me signed in on this device<small>Your secure session is remembered; your password is not saved by this app.</small></span>
+              </label>
               {error && <p className="form-message error-message" role="alert">{error}</p>}
               <button className="primary-button auth-submit" disabled={authLoading}>{authLoading ? "Please wait…" : "Sign in"}<Icon name="arrow" size={16} /></button>
             </form>

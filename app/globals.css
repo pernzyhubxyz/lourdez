@@ -246,6 +246,10 @@ tbody tr:hover .row-actions { opacity: 1; }
 .auth-form { display: flex; flex-direction: column; gap: 15px; margin-top: 28px; }
 .auth-form label { gap: 7px; color: #515c55; font-size: 10px; }
 .auth-form input { height: 41px; padding: 0 12px; font-size: 11px; }
+.auth-form label.remember-me { display: flex; align-items: flex-start; flex-direction: row; gap: 9px; cursor: pointer; }
+.remember-me input { width: 15px; height: 15px; flex: 0 0 auto; margin: 1px 0 0; accent-color: var(--green); }
+.remember-me span { display: flex; flex-direction: column; gap: 4px; font-size: 10px; font-weight: 600; }
+.remember-me small { color: #89938d; font-size: 9px; font-weight: 400; line-height: 1.45; }
 .auth-submit { width: 100%; height: 41px; justify-content: space-between; margin-top: 2px; padding: 0 14px; font-size: 11px; }
 .form-message { margin: 0; font-size: 10px; line-height: 1.5; }
 .error-message { color: #a4443d; }
@@ -334,6 +338,8 @@ tbody tr:hover .row-actions { opacity: 1; }
 .dark-mode .profit-chart-track { background: #354139; }
 .dark-mode .profit-chart-zero { background: #68766d; }
 .dark-mode .form-grid label { color: #c4d0c7; }
+.dark-mode .auth-form label.remember-me { color: #c4d0c7; }
+.dark-mode .remember-me small { color: #a1aea5; }
 .dark-mode .form-grid input,
 .dark-mode .form-grid select { color: #e3ebe5; background: #1b221e; border-color: #3b4840; }
 .dark-mode .form-grid .readonly-price { color: #e3ebe5; background: #252f29; border-color: #3b4840; }
