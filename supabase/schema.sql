@@ -10,8 +10,15 @@ create table if not exists public.policy_stock_records (
     )
   ),
   quantity integer not null check (quantity > 0),
+  unit_price numeric(12, 2) not null check (unit_price >= 0),
   recorded_at timestamptz not null default now()
 );
+
+alter table public.policy_stock_records
+  add column if not exists unit_price numeric(12, 2) not null default 0
+    check (unit_price >= 0);
+alter table public.policy_stock_records
+  alter column unit_price drop default;
 
 alter table public.policy_stock_records enable row level security;
 
@@ -54,6 +61,7 @@ create index if not exists policy_stock_records_user_recorded_at_idx
 create table if not exists public.policy_outgoing_records (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  stock_record_id uuid references public.policy_stock_records (id) on delete restrict,
   date date not null default current_date,
   client_name text not null check (char_length(trim(client_name)) between 1 and 120),
   product text not null check (
@@ -71,6 +79,9 @@ create table if not exists public.policy_outgoing_records (
   remarks text not null default 'Unpaid' check (remarks in ('Paid', 'Unpaid'))
 );
 
+alter table public.policy_outgoing_records
+  add column if not exists stock_record_id uuid
+    references public.policy_stock_records (id) on delete restrict;
 alter table public.policy_outgoing_records
   drop column if exists total_amount;
 alter table public.policy_outgoing_records
@@ -114,6 +125,8 @@ create policy "Users can delete their own policy outgoing records"
 
 create index if not exists policy_outgoing_records_user_date_idx
   on public.policy_outgoing_records (user_id, date desc);
+create index if not exists policy_outgoing_records_user_stock_idx
+  on public.policy_outgoing_records (user_id, stock_record_id);
 
 create or replace function public.check_policy_stock_before_outgoing()
 returns trigger
@@ -121,30 +134,79 @@ language plpgsql
 set search_path = ''
 as $$
 declare
-  incoming_quantity integer;
-  outgoing_quantity integer;
+  stock_policy text;
+  stock_price numeric(12, 2);
+  stock_quantity integer;
+  stock_recorded_at timestamptz;
+  outgoing_for_stock integer;
+  unassigned_outgoing_quantity integer;
+  remaining_before_stock integer;
+  available_stock_quantity integer;
 begin
+  if new.stock_record_id is null then
+    raise exception 'A stock batch must be selected for outgoing items'
+      using errcode = '23514';
+  end if;
+
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(new.user_id::text || ':' || new.product, 0)
   );
 
-  select coalesce(sum(quantity), 0)::integer
-    into incoming_quantity
+  select policy_type, unit_price, quantity, recorded_at
+    into stock_policy, stock_price, stock_quantity, stock_recorded_at
     from public.policy_stock_records
-    where user_id = new.user_id and policy_type = new.product;
+    where id = new.stock_record_id and user_id = new.user_id
+    for update;
 
-  select coalesce(sum(quantity), 0)::integer
-    into outgoing_quantity
-    from public.policy_outgoing_records
-    where user_id = new.user_id
-      and product = new.product
-      and id <> new.id;
-
-  if incoming_quantity - outgoing_quantity < new.quantity then
-    raise exception 'Outgoing quantity exceeds available stock for %', new.product
+  if not found then
+    raise exception 'Selected stock batch was not found'
+      using errcode = '23503';
+  end if;
+  if stock_policy <> new.product then
+    raise exception 'Outgoing product does not match the selected stock batch'
       using errcode = '23514';
   end if;
 
+  select coalesce(sum(quantity), 0)::integer
+    into outgoing_for_stock
+    from public.policy_outgoing_records
+    where stock_record_id = new.stock_record_id
+      and id <> new.id;
+
+  select coalesce(sum(quantity), 0)::integer
+    into unassigned_outgoing_quantity
+    from public.policy_outgoing_records
+    where user_id = new.user_id
+      and product = new.product
+      and stock_record_id is null
+      and id <> new.id;
+
+  select coalesce(sum(greatest(stock.quantity - coalesce(linked.quantity, 0), 0)), 0)::integer
+    into remaining_before_stock
+    from public.policy_stock_records as stock
+    left join (
+      select stock_record_id, sum(quantity)::integer as quantity
+        from public.policy_outgoing_records
+        where user_id = new.user_id
+          and stock_record_id is not null
+          and id <> new.id
+        group by stock_record_id
+    ) as linked on linked.stock_record_id = stock.id
+    where stock.user_id = new.user_id
+      and stock.policy_type = new.product
+      and (stock.recorded_at, stock.id) < (stock_recorded_at, new.stock_record_id);
+
+  available_stock_quantity := greatest(
+    stock_quantity - outgoing_for_stock -
+      greatest(unassigned_outgoing_quantity - remaining_before_stock, 0),
+    0
+  );
+  if available_stock_quantity < new.quantity then
+    raise exception 'Outgoing quantity exceeds available stock in the selected batch'
+      using errcode = '23514';
+  end if;
+
+  new.unit_price := stock_price;
   return new;
 end;
 $$;

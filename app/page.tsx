@@ -18,11 +18,13 @@ type StockRecord = {
   id: string;
   policy_type: PolicyType;
   quantity: number;
+  unit_price: number;
   recorded_at: string;
 };
 
 type OutgoingRecord = {
   id: string;
+  stock_record_id: string | null;
   date: string;
   client_name: string;
   product: PolicyType;
@@ -33,13 +35,21 @@ type OutgoingRecord = {
   remarks: PaymentStatus;
 };
 
-type OutgoingForm = Omit<OutgoingRecord, "id" | "date" | "total_amount">;
+type OutgoingForm = Omit<OutgoingRecord, "id" | "date" | "total_amount" | "stock_record_id"> & {
+  stock_record_id: string;
+};
+type StockForm = {
+  policy_type: PolicyType;
+  quantity: number;
+  unit_price: number | "";
+};
 
 const SUPERADMIN_EMAIL = process.env.NEXT_PUBLIC_SUPERADMIN_EMAIL ?? "admin@lourdez.local";
 
 function emptyOutgoingForm(): OutgoingForm {
   return {
     client_name: "",
+    stock_record_id: "",
     product: POLICY_TYPES[0],
     quantity: 1,
     unit_price: 0,
@@ -127,9 +137,10 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"All statuses" | PaymentStatus>("All statuses");
   const [modalOpen, setModalOpen] = useState(false);
-  const [stockForm, setStockForm] = useState<{ policy_type: PolicyType; quantity: number }>({
+  const [stockForm, setStockForm] = useState<StockForm>({
     policy_type: POLICY_TYPES[0],
     quantity: 1,
+    unit_price: "",
   });
   const [outgoingForm, setOutgoingForm] = useState<OutgoingForm>(emptyOutgoingForm);
   const [editingOutgoingId, setEditingOutgoingId] = useState<string | null>(null);
@@ -152,11 +163,11 @@ export default function Home() {
     const [stockResult, outgoingResult] = await Promise.all([
       supabase
         .from("policy_stock_records")
-        .select("id,policy_type,quantity,recorded_at")
+        .select("id,policy_type,quantity,unit_price,recorded_at")
         .order("recorded_at", { ascending: false }),
       supabase
         .from("policy_outgoing_records")
-        .select("id,date,client_name,product,quantity,unit_price,srp_cost_amount,total_amount,remarks")
+        .select("id,stock_record_id,date,client_name,product,quantity,unit_price,srp_cost_amount,total_amount,remarks")
         .order("date", { ascending: false }),
     ]);
 
@@ -300,15 +311,52 @@ export default function Home() {
     return incoming - outgoing;
   }
 
+  function availableQuantityForStock(stockRecordId: string, excludingOutgoingId?: string) {
+    const stockRecord = stockRecords.find((record) => record.id === stockRecordId);
+    if (!stockRecord) return 0;
+
+    const linkedOutgoingQuantity = (id: string) =>
+      outgoingRecords
+        .filter((record) => record.stock_record_id === id && record.id !== excludingOutgoingId)
+        .reduce((sum, record) => sum + record.quantity, 0);
+    const remainingBeforeStock = stockRecords
+      .filter((record) =>
+        record.policy_type === stockRecord.policy_type &&
+        (record.recorded_at < stockRecord.recorded_at ||
+          (record.recorded_at === stockRecord.recorded_at && record.id < stockRecord.id)),
+      )
+      .reduce(
+        (sum, record) => sum + Math.max(0, record.quantity - linkedOutgoingQuantity(record.id)),
+        0,
+      );
+    const unassignedOutgoingQuantity = outgoingRecords
+      .filter((record) =>
+        record.product === stockRecord.policy_type &&
+        record.stock_record_id === null &&
+        record.id !== excludingOutgoingId,
+      )
+      .reduce((sum, record) => sum + record.quantity, 0);
+    const remainingForStock = Math.max(0, stockRecord.quantity - linkedOutgoingQuantity(stockRecordId));
+    const unassignedForStock = Math.max(0, unassignedOutgoingQuantity - remainingBeforeStock);
+
+    return Math.max(0, remainingForStock - unassignedForStock);
+  }
+
   function openNewStock() {
-    setStockForm({ policy_type: POLICY_TYPES[0], quantity: 1 });
+    setStockForm({ policy_type: POLICY_TYPES[0], quantity: 1, unit_price: "" });
     setError("");
     setModalOpen(true);
   }
 
   function openNewOutgoing() {
     setEditingOutgoingId(null);
-    setOutgoingForm(emptyOutgoingForm());
+    const stockRecord = stockRecords.find((record) => availableQuantityForStock(record.id) > 0);
+    setOutgoingForm({
+      ...emptyOutgoingForm(),
+      stock_record_id: stockRecord?.id ?? "",
+      product: stockRecord?.policy_type ?? POLICY_TYPES[0],
+      unit_price: Number(stockRecord?.unit_price ?? 0),
+    });
     setError("");
     setModalOpen(true);
   }
@@ -317,6 +365,7 @@ export default function Home() {
     setEditingOutgoingId(record.id);
     setOutgoingForm({
       client_name: record.client_name,
+      stock_record_id: record.stock_record_id ?? "",
       product: record.product,
       quantity: record.quantity,
       unit_price: Number(record.unit_price),
@@ -351,11 +400,21 @@ export default function Home() {
   async function saveStockRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
+    const quantity = Number(stockForm.quantity);
+    const unitPrice = Number(stockForm.unit_price);
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      setError("Enter a quantity greater than zero.");
+      return;
+    }
+    if (stockForm.unit_price === "" || !Number.isFinite(unitPrice) || unitPrice < 0) {
+      setError("Enter a valid unit price.");
+      return;
+    }
     setSaving(true);
     setError("");
     const { error: saveError } = await supabase
       .from("policy_stock_records")
-      .insert({ policy_type: stockForm.policy_type, quantity: Number(stockForm.quantity) });
+      .insert({ policy_type: stockForm.policy_type, quantity, unit_price: unitPrice });
 
     if (saveError) {
       setError(`Could not save stock record: ${saveError.message}`);
@@ -371,9 +430,18 @@ export default function Home() {
     event.preventDefault();
     if (!supabase) return;
     const quantity = Number(outgoingForm.quantity);
-    const available = availableQuantity(outgoingForm.product, editingOutgoingId ?? undefined);
+    const stockRecord = stockRecords.find((record) => record.id === outgoingForm.stock_record_id);
+    if (!stockRecord) {
+      setError("Select the stock batch to reduce.");
+      return;
+    }
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      setError("Enter a quantity greater than zero.");
+      return;
+    }
+    const available = availableQuantityForStock(stockRecord.id, editingOutgoingId ?? undefined);
     if (quantity > available) {
-      setError(`Only ${Math.max(available, 0)} ${outgoingForm.product.toLowerCase()} items are currently in stock.`);
+      setError(`Only ${available} ${stockRecord.policy_type.toLowerCase()} items remain in this stock batch.`);
       return;
     }
     if (!outgoingForm.client_name.trim()) {
@@ -385,9 +453,10 @@ export default function Home() {
     setError("");
     const payload = {
       client_name: outgoingForm.client_name.trim(),
-      product: outgoingForm.product,
+      stock_record_id: stockRecord.id,
+      product: stockRecord.policy_type,
       quantity,
-      unit_price: Number(outgoingForm.unit_price),
+      unit_price: Number(stockRecord.unit_price),
       srp_cost_amount: Number(outgoingForm.srp_cost_amount),
       remarks: outgoingForm.remarks,
     };
@@ -408,6 +477,10 @@ export default function Home() {
 
   async function deleteStockRecord(record: StockRecord) {
     if (!supabase || !window.confirm("Delete this stock record? This cannot be undone.")) return;
+    if (outgoingRecords.some((outgoing) => outgoing.stock_record_id === record.id)) {
+      setError("This stock batch cannot be deleted because outgoing items reference it.");
+      return;
+    }
     if (record.quantity > availableQuantity(record.policy_type)) {
       setError("This stock record cannot be deleted because some of its items have already gone out.");
       return;
@@ -434,7 +507,7 @@ export default function Home() {
 
   function exportCsv() {
     const outgoingColumns = ["Date", "Client name", "Product", "Quantity", "Unit price (base)", "SRP / cost amount", "Total amount", "Remarks"];
-    const stockColumns = ["Recorded at", "Policy", "Quantity"];
+    const stockColumns = ["Recorded at", "Policy", "Unit price / base price", "Quantity"];
     const rows = view === "outgoing"
       ? [outgoingColumns, ...filteredOutgoingRecords.map((record) => [
         record.date,
@@ -449,6 +522,7 @@ export default function Home() {
       : [stockColumns, ...filteredStockRecords.map((record) => [
         formatRecordedAt(record.recorded_at),
         record.policy_type,
+        record.unit_price,
         record.quantity,
       ])];
     const escape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
@@ -552,17 +626,18 @@ export default function Home() {
               </div>
               <div className="table-wrap">
                 <table>
-                  <thead><tr><th>RECORDED AT</th><th>POLICY</th><th>QUANTITY</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                  <thead><tr><th>RECORDED AT</th><th>POLICY</th><th>UNIT PRICE (BASE)</th><th>QUANTITY</th><th><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>
-                    {loading ? <tr><td className="table-empty" colSpan={4}><span className="loader" /> Loading stock…</td></tr> :
+                    {loading ? <tr><td className="table-empty" colSpan={5}><span className="loader" /> Loading stock…</td></tr> :
                       filteredStockRecords.length ? filteredStockRecords.map((record) => (
                         <tr key={record.id}>
                           <td className="date-cell">{formatRecordedAt(record.recorded_at)}</td>
                           <td className="client-cell">{record.policy_type}</td>
+                          <td>{formatCurrency(Number(record.unit_price))}</td>
                           <td className="number-cell">{record.quantity}</td>
                           <td><div className="row-actions"><button className="icon-button delete-action" onClick={() => void deleteStockRecord(record)} aria-label={`Delete ${record.policy_type} stock record`} title="Delete"><Icon name="trash" size={15} /></button></div></td>
                         </tr>
-                      )) : <tr><td className="table-empty" colSpan={4}><div className="empty-state"><span className="empty-icon"><Icon name="shield" size={21} /></span><strong>{query ? "No matching records" : "Your stock desk is ready"}</strong><span>{query ? "Try another search." : "Add your first policy stock record to get started."}</span>{!query && <button className="text-button" onClick={openNewStock}><Icon name="plus" size={15} /> Add first stock record</button>}</div></td></tr>}
+                      )) : <tr><td className="table-empty" colSpan={5}><div className="empty-state"><span className="empty-icon"><Icon name="shield" size={21} /></span><strong>{query ? "No matching records" : "Your stock desk is ready"}</strong><span>{query ? "Try another search." : "Add your first policy stock record to get started."}</span>{!query && <button className="text-button" onClick={openNewStock}><Icon name="plus" size={15} /> Add first stock record</button>}</div></td></tr>}
                   </tbody>
                 </table>
               </div>
@@ -648,6 +723,7 @@ export default function Home() {
               <form onSubmit={saveStockRecord}>
                 <div className="form-grid">
                   <label className="full-field">Policy type<select value={stockForm.policy_type} onChange={(event) => setStockForm({ ...stockForm, policy_type: event.target.value as PolicyType })}>{POLICY_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label>
+                  <label>Unit price / base price (₱)<input type="number" min="0" step="0.01" value={stockForm.unit_price} onChange={(event) => setStockForm({ ...stockForm, unit_price: event.target.value === "" ? "" : Number(event.target.value) })} required /></label>
                   <label className="full-field">Quantity<input type="number" min="1" step="1" value={stockForm.quantity} onChange={(event) => setStockForm({ ...stockForm, quantity: Number(event.target.value) })} required /></label>
                 </div>
                 <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setModalOpen(false)}>Cancel</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : "Save record"}<Icon name="arrow" size={15} /></button></div>
@@ -659,9 +735,31 @@ export default function Home() {
               <form onSubmit={saveOutgoingRecord}>
                 <div className="form-grid">
                   <label className="full-field">Client name<input value={outgoingForm.client_name} onChange={(event) => setOutgoingForm({ ...outgoingForm, client_name: event.target.value })} maxLength={120} required /></label>
-                  <label className="full-field">Product / policy<select value={outgoingForm.product} onChange={(event) => setOutgoingForm({ ...outgoingForm, product: event.target.value as PolicyType })}>{POLICY_TYPES.map((type) => <option key={type}>{type}</option>)}</select></label>
+                  <label className="full-field">Stock batch to reduce<select value={outgoingForm.stock_record_id} onChange={(event) => {
+                    const selectedStock = stockRecords.find((record) => record.id === event.target.value);
+                    if (!selectedStock) {
+                      setOutgoingForm({ ...outgoingForm, stock_record_id: "" });
+                      return;
+                    }
+                    const available = availableQuantityForStock(selectedStock.id, editingOutgoingId ?? undefined);
+                    setOutgoingForm({
+                      ...outgoingForm,
+                      stock_record_id: selectedStock.id,
+                      product: selectedStock.policy_type,
+                      unit_price: Number(selectedStock.unit_price),
+                      quantity: Math.min(outgoingForm.quantity, available),
+                    });
+                  }} required>
+                    <option value="">Select a stock batch</option>
+                    {stockRecords.map((record) => {
+                      const available = availableQuantityForStock(record.id, editingOutgoingId ?? undefined);
+                      return <option key={record.id} value={record.id} disabled={available <= 0}>
+                        {record.policy_type} · {formatCurrency(Number(record.unit_price))} · {available} available · {formatRecordedAt(record.recorded_at)}
+                      </option>;
+                    })}
+                  </select></label>
                   <label>Quantity<input type="number" min="1" step="1" value={outgoingForm.quantity} onChange={(event) => setOutgoingForm({ ...outgoingForm, quantity: Number(event.target.value) })} required /></label>
-                  <label>Unit price / base price (₱)<input type="number" min="0" step="0.01" value={outgoingForm.unit_price} onChange={(event) => setOutgoingForm({ ...outgoingForm, unit_price: Number(event.target.value) })} required /></label>
+                  <label>Unit price / base price (₱)<input type="text" value={formatCurrency(Number(outgoingForm.unit_price))} readOnly aria-readonly="true" /></label>
                   <label>SRP / cost amount (₱)<input type="number" min="0" step="0.01" value={outgoingForm.srp_cost_amount} onChange={(event) => setOutgoingForm({ ...outgoingForm, srp_cost_amount: Number(event.target.value) })} required /></label>
                   <label>Remarks<select value={outgoingForm.remarks} onChange={(event) => setOutgoingForm({ ...outgoingForm, remarks: event.target.value as PaymentStatus })}><option>Unpaid</option><option>Paid</option></select></label>
                 </div>
