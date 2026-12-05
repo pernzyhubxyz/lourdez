@@ -12,7 +12,7 @@ const POLICY_TYPES = [
 
 type PolicyType = (typeof POLICY_TYPES)[number];
 type PaymentStatus = "Paid" | "Unpaid";
-type View = "stock" | "outgoing";
+type View = "stock" | "outgoing" | "profit";
 
 type StockRecord = {
   id: string;
@@ -297,6 +297,32 @@ export default function Home() {
   const totalSold = useMemo(
     () => outgoingRecords.reduce((sum, record) => sum + record.quantity, 0),
     [outgoingRecords],
+  );
+  const profitRecords = useMemo(
+    () =>
+      outgoingRecords.map((record) => {
+        const primaryBill = record.quantity * Number(record.unit_price);
+        const totalCost = record.quantity * Number(record.srp_cost_amount);
+        return {
+          ...record,
+          primaryBill,
+          totalCost,
+          profit: totalCost - primaryBill,
+        };
+      }),
+    [outgoingRecords],
+  );
+  const profitTotals = useMemo(
+    () =>
+      profitRecords.reduce(
+        (totals, record) => ({
+          primaryBill: totals.primaryBill + record.primaryBill,
+          totalCost: totals.totalCost + record.totalCost,
+          profit: totals.profit + record.profit,
+        }),
+        { primaryBill: 0, totalCost: 0, profit: 0 },
+      ),
+    [profitRecords],
   );
   const maxDailySales = Math.max(1, ...dailySales.map((day) => day.quantity));
   const maxPolicySales = Math.max(1, ...Array.from(soldByPolicy.values()));
@@ -586,6 +612,7 @@ export default function Home() {
         <div className="workspace-label">WORKSPACE</div>
         <button className={`nav-item ${view === "stock" ? "active" : ""}`} onClick={() => { setView("stock"); setQuery(""); }}> <span className="nav-icon"><Icon name="shield" size={17} /></span> Policy stock</button>
         <button className={`nav-item ${view === "outgoing" ? "active" : ""}`} onClick={() => { setView("outgoing"); setQuery(""); }}> <span className="nav-icon"><Icon name="arrow" size={17} /></span> Outgoing items</button>
+        <button className={`nav-item ${view === "profit" ? "active" : ""}`} onClick={() => { setView("profit"); setQuery(""); }}> <span className="nav-icon"><Icon name="shield" size={17} /></span> Profit record</button>
         <div className="sidebar-bottom">
           <div className="sidebar-help"><span className="help-dot" /><div><strong>All caught up?</strong><span>Your stock records are saved securely.</span></div></div>
           <div className="account-row"><div className="avatar">A</div><div className="account-info"><strong>admin</strong><span>Superadmin</span></div><button className="icon-button logout-button" onClick={handleSignOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={17} /></button></div>
@@ -593,21 +620,22 @@ export default function Home() {
       </aside>
 
       <section className="main-panel">
-        <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "stock" ? "Policy stock" : "Outgoing items"}</strong></div><div className="topbar-right"><button className="theme-toggle" type="button" role="switch" aria-checked={darkMode} onClick={() => setDarkMode((current) => !current)}><span className="theme-toggle-track"><span /></span><span>{darkMode ? "Dark" : "Light"} mode</span></button><span className="sync-status"><span /> Synced to Supabase</span><div className="top-avatar">A</div></div></header>
+        <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "stock" ? "Policy stock" : view === "outgoing" ? "Outgoing items" : "Profit record"}</strong></div><div className="topbar-right"><button className="theme-toggle" type="button" role="switch" aria-checked={darkMode} onClick={() => setDarkMode((current) => !current)}><span className="theme-toggle-track"><span /></span><span>{darkMode ? "Dark" : "Light"} mode</span></button><span className="sync-status"><span /> Synced to Supabase</span><div className="top-avatar">A</div></div></header>
         <div className="page-content">
           <div className="page-heading">
-            <div><p className="eyebrow">{view === "stock" ? "POLICY INVENTORY" : "POLICY SALES"}</p><h1>{view === "stock" ? "Policy stock" : "Outgoing items"}</h1><p className="page-subtitle">{view === "stock" ? "Track on-hand quantities for your four policy types." : "Record policy items issued to clients and follow up on payment."}</p></div>
-            <button className="primary-button add-button" onClick={view === "stock" ? openNewStock : openNewOutgoing}><Icon name="plus" size={17} /> {view === "stock" ? "Add stock" : "Add outgoing"}</button>
+            <div><p className="eyebrow">{view === "stock" ? "POLICY INVENTORY" : view === "outgoing" ? "POLICY SALES" : "PROFIT SUMMARY"}</p><h1>{view === "stock" ? "Policy stock" : view === "outgoing" ? "Outgoing items" : "Profit record"}</h1><p className="page-subtitle">{view === "stock" ? "Track on-hand quantities for your four policy types." : view === "outgoing" ? "Record policy items issued to clients and follow up on payment." : "Review primary bills, total costs, and profit for outgoing items."}</p></div>
+            {view !== "profit" && <button className="primary-button add-button" onClick={view === "stock" ? openNewStock : openNewOutgoing}><Icon name="plus" size={17} /> {view === "stock" ? "Add stock" : "Add outgoing"}</button>}
           </div>
 
           <div className="mobile-view-switcher" role="tablist" aria-label="Policy records">
             <button className={view === "stock" ? "active" : ""} onClick={() => { setView("stock"); setQuery(""); }}>Policy stock</button>
-            <button className={view === "outgoing" ? "active" : ""} onClick={() => { setView("outgoing"); setQuery(""); }}>Outgoing items</button>
+            <button className={view === "outgoing" ? "active" : ""} onClick={() => { setView("outgoing"); setQuery(""); }}>Outgoing</button>
+            <button className={view === "profit" ? "active" : ""} onClick={() => { setView("profit"); setQuery(""); }}>Profit record</button>
           </div>
 
           {error && <div className="banner-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss error"><Icon name="close" size={16} /></button></div>}
 
-          <section className="summary-grid" aria-label="On-hand policy stock">
+          {view !== "profit" && <section className="summary-grid" aria-label="On-hand policy stock">
             {POLICY_TYPES.map((type, index) => (
               <article className="summary-card" key={type}>
                 <div className="summary-top"><span className={`summary-icon ${["lavender", "mint", "peach", "mint"][index]}`}><Icon name="shield" size={18} /></span><span className="summary-label">{type.toUpperCase()}</span></div>
@@ -615,7 +643,7 @@ export default function Home() {
                 <div className="summary-foot">On hand after outgoing</div>
               </article>
             ))}
-          </section>
+          </section>}
 
           {view === "stock" ? (
             <section className="records-section">
@@ -643,7 +671,7 @@ export default function Home() {
               </div>
               <div className="table-caption"><span><span className="secure-dot" /> Outgoing items reduce the on-hand quantity</span><span>Stock dates recorded automatically</span></div>
             </section>
-          ) : (
+          ) : view === "outgoing" ? (
             <>
             <div className="chart-toggle-toolbar" role="group" aria-label="Outgoing chart visibility">
               <span>Charts</span>
@@ -710,6 +738,53 @@ export default function Home() {
               <div className="table-caption"><span><span className="secure-dot" /> Outgoing quantity is deducted from stock</span><span>Dates recorded automatically</span></div>
             </section>
             </>
+          ) : (
+            <>
+              <section className="summary-grid profit-summary" aria-label="Profit totals">
+                <article className="summary-card">
+                  <div className="summary-top"><span className="summary-label">TOTAL PRIMARY BILL</span></div>
+                  <div className="summary-value">{formatCurrency(profitTotals.primaryBill)}</div>
+                  <div className="summary-foot">Quantity × unit/base price</div>
+                </article>
+                <article className="summary-card">
+                  <div className="summary-top"><span className="summary-label">TOTAL COST</span></div>
+                  <div className="summary-value">{formatCurrency(profitTotals.totalCost)}</div>
+                  <div className="summary-foot">Quantity × SRP / cost amount</div>
+                </article>
+                <article className="summary-card">
+                  <div className="summary-top"><span className="summary-label">PROFIT</span></div>
+                  <div className="summary-value">{formatCurrency(profitTotals.profit)}</div>
+                  <div className="summary-foot">Total cost − primary bill</div>
+                </article>
+              </section>
+              <section className="records-section">
+                <div className="records-heading">
+                  <div><h2>Profit records</h2><p>Each row is calculated from its outgoing quantity and prices.</p></div>
+                </div>
+                <div className="table-wrap">
+                  <table className="profit-table">
+                    <thead><tr><th>DATE</th><th>CLIENT NAME</th><th>POLICY</th><th>QTY</th><th>UNIT PRICE (BASE)</th><th>PRIMARY BILL</th><th>SRP / COST</th><th>TOTAL COST</th><th>PROFIT</th></tr></thead>
+                    <tbody>
+                      {loading ? <tr><td className="table-empty" colSpan={9}><span className="loader" /> Loading profit records…</td></tr> :
+                        profitRecords.length ? profitRecords.map((record) => (
+                          <tr key={record.id}>
+                            <td className="date-cell">{formatDate(record.date)}</td>
+                            <td className="client-cell">{record.client_name}</td>
+                            <td>{record.product}</td>
+                            <td className="number-cell">{record.quantity}</td>
+                            <td>{formatCurrency(Number(record.unit_price))}</td>
+                            <td>{formatCurrency(record.primaryBill)}</td>
+                            <td>{formatCurrency(Number(record.srp_cost_amount))}</td>
+                            <td>{formatCurrency(record.totalCost)}</td>
+                            <td className="total-cell">{formatCurrency(record.profit)}</td>
+                          </tr>
+                        )) : <tr><td className="table-empty" colSpan={9}><div className="empty-state"><span className="empty-icon"><Icon name="shield" size={21} /></span><strong>No profit records yet</strong><span>Outgoing records will appear here with their calculated totals.</span></div></td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="table-caption"><span>Primary bill = quantity × unit/base price</span><span>Profit = total cost − primary bill</span></div>
+              </section>
+            </>
           )}
           <footer className="page-footer">Made for a more organized workday <span>✦</span></footer>
         </div>
@@ -735,10 +810,32 @@ export default function Home() {
               <form onSubmit={saveOutgoingRecord}>
                 <div className="form-grid">
                   <label className="full-field">Client name<input value={outgoingForm.client_name} onChange={(event) => setOutgoingForm({ ...outgoingForm, client_name: event.target.value })} maxLength={120} required /></label>
-                  <label className="full-field">Stock batch to reduce<select value={outgoingForm.stock_record_id} onChange={(event) => {
+                  <div className="full-field policy-picker">
+                    <span>Choose policy</span>
+                    <div className="policy-picker-buttons" role="group" aria-label="Filter stock batches by policy">
+                      {POLICY_TYPES.map((policy) => (
+                        <button
+                          key={policy}
+                          type="button"
+                          className="chart-toggle-button"
+                          aria-pressed={outgoingForm.product === policy}
+                          onClick={() => setOutgoingForm({
+                            ...outgoingForm,
+                            product: policy,
+                            stock_record_id: "",
+                            unit_price: 0,
+                            quantity: 1,
+                          })}
+                        >
+                          {policy}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="full-field">Choose stock batch<select value={outgoingForm.stock_record_id} onChange={(event) => {
                     const selectedStock = stockRecords.find((record) => record.id === event.target.value);
                     if (!selectedStock) {
-                      setOutgoingForm({ ...outgoingForm, stock_record_id: "" });
+                      setOutgoingForm({ ...outgoingForm, stock_record_id: "", unit_price: 0 });
                       return;
                     }
                     const available = availableQuantityForStock(selectedStock.id, editingOutgoingId ?? undefined);
@@ -750,8 +847,8 @@ export default function Home() {
                       quantity: Math.min(outgoingForm.quantity, available),
                     });
                   }} required>
-                    <option value="">Select a stock batch</option>
-                    {stockRecords.map((record) => {
+                    <option value="">Select a {outgoingForm.product.toLowerCase()} batch</option>
+                    {stockRecords.filter((record) => record.policy_type === outgoingForm.product).map((record) => {
                       const available = availableQuantityForStock(record.id, editingOutgoingId ?? undefined);
                       return <option key={record.id} value={record.id} disabled={available <= 0}>
                         {record.policy_type} · {formatCurrency(Number(record.unit_price))} · {available} available · {formatRecordedAt(record.recorded_at)}
