@@ -243,6 +243,7 @@ tbody tr:hover .row-actions { opacity: 1; }
 .credit-search:focus { border-color: #9db9a8; box-shadow: 0 0 0 2px #eaf2ed; }
 .credit-table-wrap { width: 100%; overflow-x: auto; border-top: 1px solid #edf0ed; }
 .credit-table { min-width: 840px; }
+.cashbook-table { min-width: 640px; }
 .credit-table th:first-child, .credit-table td:first-child { padding-left: 20px; }
 .credit-table td { height: 54px; }
 .credit-table td strong, .credit-table td small { display: block; }

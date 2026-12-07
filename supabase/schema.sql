@@ -328,3 +328,36 @@ create policy "Users can add their own credit-debit transactions"
 
 create index if not exists credit_debit_transactions_user_date_idx
   on public.credit_debit_transactions (user_id, transaction_at desc);
+
+create table if not exists public.cashbook_transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  direction text not null check (direction in ('cashin', 'cashout')),
+  amount numeric(14, 2) not null check (amount > 0),
+  notes text check (notes is null or char_length(notes) <= 1000),
+  transaction_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+
+alter table public.cashbook_transactions enable row level security;
+
+grant select, insert
+  on table public.cashbook_transactions
+  to authenticated;
+
+drop policy if exists "Users can view their own cashbook transactions"
+  on public.cashbook_transactions;
+create policy "Users can view their own cashbook transactions"
+  on public.cashbook_transactions for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can add their own cashbook transactions"
+  on public.cashbook_transactions;
+create policy "Users can add their own cashbook transactions"
+  on public.cashbook_transactions for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+create index if not exists cashbook_transactions_user_date_idx
+  on public.cashbook_transactions (user_id, transaction_at desc);
