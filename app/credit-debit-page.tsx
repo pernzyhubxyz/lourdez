@@ -347,7 +347,6 @@ export default function CreditDebitPage() {
           <p className="page-subtitle">Keep customer profiles and track money given or received.</p>
         </div>
         <div className="credit-heading-actions">
-          <button className="secondary-button" type="button" onClick={openCustomerModal}>Add customer</button>
           <button className="primary-button add-button" type="button" onClick={() => openTransactionModal()}>+ Add transaction</button>
         </div>
       </div>
