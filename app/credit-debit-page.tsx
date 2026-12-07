@@ -111,6 +111,7 @@ export default function CreditDebitPage() {
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [profileCustomerId, setProfileCustomerId] = useState("");
   const [balanceCustomerId, setBalanceCustomerId] = useState<string | null>(null);
+  const [expandedBalanceCustomerId, setExpandedBalanceCustomerId] = useState<string | null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerContact, setCustomerContact] = useState("");
@@ -196,6 +197,16 @@ export default function CreditDebitPage() {
     });
     return result;
   }, [records]);
+  const customerRecords = useMemo(() => {
+    const result = new Map<string, CreditDebitRecord[]>();
+    records.forEach((record) => {
+      if (!record.customer_id) return;
+      const customerRecords = result.get(record.customer_id) ?? [];
+      customerRecords.push(record);
+      result.set(record.customer_id, customerRecords);
+    });
+    return result;
+  }, [records]);
   const selectedCustomer = selectedCustomerId ? customerById.get(selectedCustomerId) : undefined;
   const balanceCustomer = balanceCustomerId ? customerById.get(balanceCustomerId) : undefined;
   const selectedCustomerTotals = balanceCustomerId === null
@@ -210,6 +221,7 @@ export default function CreditDebitPage() {
 
   function openCustomerBalances() {
     setBalanceCustomerId(null);
+    setExpandedBalanceCustomerId(null);
     setModal("balances");
   }
 
@@ -579,7 +591,10 @@ export default function CreditDebitPage() {
                   type="button"
                   className="credit-balance-all"
                   aria-pressed={balanceCustomerId === null}
-                  onClick={() => setBalanceCustomerId(null)}
+                  onClick={() => {
+                    setBalanceCustomerId(null);
+                    setExpandedBalanceCustomerId(null);
+                  }}
                 >
                   <span>All transactions</span>
                   <strong className={
@@ -602,16 +617,49 @@ export default function CreditDebitPage() {
                         : balance > 0
                           ? "credit-balance-positive"
                           : "";
+                      const transactions = customerRecords.get(customer.id) ?? [];
+                      const expanded = expandedBalanceCustomerId === customer.id;
                       return (
-                        <button
-                          key={customer.id}
-                          type="button"
-                          aria-pressed={balanceCustomerId === customer.id}
-                          onClick={() => setBalanceCustomerId(customer.id)}
-                        >
-                          <span>{customer.name}</span>
-                          <strong className={balanceClass}>{loading ? "Loading…" : formatCurrency(balance)}</strong>
-                        </button>
+                        <div className="credit-balance-customer-item" key={customer.id}>
+                          <button
+                            type="button"
+                            aria-pressed={balanceCustomerId === customer.id}
+                            aria-expanded={expanded}
+                            onClick={() => {
+                              setBalanceCustomerId(customer.id);
+                              setExpandedBalanceCustomerId((current) => current === customer.id ? null : customer.id);
+                            }}
+                          >
+                            <span>{customer.name}</span>
+                            <strong className={balanceClass}>{loading ? "Loading…" : formatCurrency(balance)}</strong>
+                          </button>
+                          {expanded && (
+                            <div className="credit-balance-transactions">
+                              {loading ? (
+                                <p className="credit-balance-loading">Loading transactions…</p>
+                              ) : transactions.length ? (
+                                <div className="credit-balance-transactions-wrap">
+                                  <table className="credit-balance-transactions-table">
+                                    <thead>
+                                      <tr><th>DATE &amp; TIME</th><th>YOU GAVE</th><th>YOU RECEIVED</th><th>DUE DATE</th><th>NOTES</th></tr>
+                                    </thead>
+                                    <tbody>
+                                      {transactions.map((record) => (
+                                        <tr key={record.id}>
+                                          <td>{formatTransactionDate(record.transaction_at)}</td>
+                                          <td className="credit-gave">{record.gave_amount === null ? "—" : formatCurrency(Number(record.gave_amount))}</td>
+                                          <td className="credit-received">{record.received_amount === null ? "—" : formatCurrency(Number(record.received_amount))}</td>
+                                          <td>{formatDueDate(record.due_date)}</td>
+                                          <td className="credit-balance-transaction-notes" title={record.notes ?? undefined}>{record.notes || "—"}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ) : <p className="credit-balance-loading">No transactions for this customer yet.</p>}
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
