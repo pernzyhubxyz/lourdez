@@ -110,7 +110,7 @@ export default function CreditDebitPage() {
   const [search, setSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [profileCustomerId, setProfileCustomerId] = useState("");
-  const [balanceCustomerId, setBalanceCustomerId] = useState("");
+  const [balanceCustomerId, setBalanceCustomerId] = useState<string | null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerContact, setCustomerContact] = useState("");
@@ -172,6 +172,14 @@ export default function CreditDebitPage() {
     },
     { gave: 0, received: 0 },
   ), [filteredRecords]);
+  const allTransactionTotals = useMemo(() => records.reduce(
+    (result, record) => {
+      result.gave += Number(record.gave_amount ?? 0);
+      result.received += Number(record.received_amount ?? 0);
+      return result;
+    },
+    { gave: 0, received: 0 },
+  ), [records]);
   const netBalance = totals.received - totals.gave;
   const customerById = useMemo(
     () => new Map(customers.map((customer) => [customer.id, customer])),
@@ -190,9 +198,9 @@ export default function CreditDebitPage() {
   }, [records]);
   const selectedCustomer = selectedCustomerId ? customerById.get(selectedCustomerId) : undefined;
   const balanceCustomer = balanceCustomerId ? customerById.get(balanceCustomerId) : undefined;
-  const selectedCustomerTotals = balanceCustomer
-    ? customerTotals.get(balanceCustomer.id) ?? { gave: 0, received: 0 }
-    : undefined;
+  const selectedCustomerTotals = balanceCustomerId === null
+    ? allTransactionTotals
+    : customerTotals.get(balanceCustomerId) ?? { gave: 0, received: 0 };
 
   function openCustomerModal() {
     setCustomerName("");
@@ -201,7 +209,7 @@ export default function CreditDebitPage() {
   }
 
   function openCustomerBalances() {
-    setBalanceCustomerId(customers[0]?.id ?? "");
+    setBalanceCustomerId(null);
     setModal("balances");
   }
 
@@ -568,6 +576,23 @@ export default function CreditDebitPage() {
               </form>
             ) : (
               <div>
+                <button
+                  type="button"
+                  className="credit-balance-all"
+                  aria-pressed={balanceCustomerId === null}
+                  onClick={() => setBalanceCustomerId(null)}
+                >
+                  <span>All transactions</span>
+                  <strong className={
+                    allTransactionTotals.received - allTransactionTotals.gave < 0
+                      ? "credit-balance-negative"
+                      : allTransactionTotals.received - allTransactionTotals.gave > 0
+                        ? "credit-balance-positive"
+                        : undefined
+                  }>
+                    {loading ? "Loading…" : formatCurrency(allTransactionTotals.received - allTransactionTotals.gave)}
+                  </strong>
+                </button>
                 {customers.length ? (
                   <div className="credit-balance-customer-list" aria-label="Customer balances">
                     {customers.map((customer) => {
@@ -592,36 +617,32 @@ export default function CreditDebitPage() {
                     })}
                   </div>
                 ) : <p className="credit-no-customers">No customer profiles to show.</p>}
-                {balanceCustomer && selectedCustomerTotals && (
-                  <>
-                    <h3 className="credit-balance-detail-title">{balanceCustomer.name}</h3>
-                    {loading ? (
-                      <p className="credit-balance-loading">Loading transaction totals…</p>
-                    ) : (
-                      <div className="credit-summary-grid credit-balance-summary-grid">
-                        <article className="credit-summary-card">
-                          <span className="credit-received">TOTAL RECEIVED</span>
-                          <strong className="credit-received">{formatCurrency(selectedCustomerTotals.received)}</strong>
-                        </article>
-                        <article className="credit-summary-card">
-                          <span className="credit-gave">TOTAL GIVEN</span>
-                          <strong className="credit-gave">{formatCurrency(selectedCustomerTotals.gave)}</strong>
-                        </article>
-                        <article className="credit-summary-card">
-                          <span>BALANCE</span>
-                          <strong className={
-                            selectedCustomerTotals.received - selectedCustomerTotals.gave < 0
-                              ? "credit-balance-negative"
-                              : selectedCustomerTotals.received - selectedCustomerTotals.gave > 0
-                                ? "credit-balance-positive"
-                                : undefined
-                          }>
-                            {formatCurrency(selectedCustomerTotals.received - selectedCustomerTotals.gave)}
-                          </strong>
-                        </article>
-                      </div>
-                    )}
-                  </>
+                <h3 className="credit-balance-detail-title">{balanceCustomer?.name ?? "All customers"}</h3>
+                {loading ? (
+                  <p className="credit-balance-loading">Loading transaction totals…</p>
+                ) : (
+                  <div className="credit-summary-grid credit-balance-summary-grid">
+                    <article className="credit-summary-card">
+                      <span className="credit-received">TOTAL RECEIVED</span>
+                      <strong className="credit-received">{formatCurrency(selectedCustomerTotals.received)}</strong>
+                    </article>
+                    <article className="credit-summary-card">
+                      <span className="credit-gave">TOTAL GIVEN</span>
+                      <strong className="credit-gave">{formatCurrency(selectedCustomerTotals.gave)}</strong>
+                    </article>
+                    <article className="credit-summary-card">
+                      <span>BALANCE</span>
+                      <strong className={
+                        selectedCustomerTotals.received - selectedCustomerTotals.gave < 0
+                          ? "credit-balance-negative"
+                          : selectedCustomerTotals.received - selectedCustomerTotals.gave > 0
+                            ? "credit-balance-positive"
+                            : undefined
+                      }>
+                        {formatCurrency(selectedCustomerTotals.received - selectedCustomerTotals.gave)}
+                      </strong>
+                    </article>
+                  </div>
                 )}
                 <div className="modal-actions">
                   <button type="button" className="secondary-button" onClick={() => setModal(null)}>Close</button>

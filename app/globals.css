@@ -277,6 +277,9 @@ tbody tr:hover .row-actions { opacity: 1; }
 .credit-no-customers { margin: 0; padding: 0 20px 18px; color: #929b97; font-size: 10px; }
 .credit-modal { width: min(100%, 560px); }
 .credit-balances-modal { width: min(100%, 680px); }
+.credit-balance-all { display: flex; width: 100%; min-height: 39px; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; padding: 8px 11px; color: #39433e; background: #fff; border: 1px solid #e7ece8; border-radius: 6px; text-align: left; font-size: 10px; font-weight: 600; cursor: pointer; }
+.credit-balance-all[aria-pressed="true"] { background: #edf4ef; border-color: #b6d0bc; }
+.credit-balance-all > strong { font-size: 10px; white-space: nowrap; }
 .credit-balance-customer-list { display: flex; max-height: 220px; flex-direction: column; gap: 6px; overflow-y: auto; margin-bottom: 16px; }
 .credit-balance-customer-list button { display: flex; min-height: 37px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 11px; color: #39433e; background: #fff; border: 1px solid #e7ece8; border-radius: 6px; text-align: left; font-size: 10px; cursor: pointer; }
 .credit-balance-customer-list button[aria-pressed="true"] { background: #edf4ef; border-color: #b6d0bc; }
@@ -455,6 +458,8 @@ tbody tr:hover .row-actions { opacity: 1; }
 .dark-mode .credit-form-grid textarea { color: #e3ebe5; background: #1b221e; border-color: #3b4840; }
 .dark-mode .credit-balance-customer-list button { color: #e3ebe5; background: #1b221e; border-color: #3b4840; }
 .dark-mode .credit-balance-customer-list button[aria-pressed="true"] { background: #2e4435; border-color: #45614e; }
+.dark-mode .credit-balance-all { color: #e3ebe5; background: #1b221e; border-color: #3b4840; }
+.dark-mode .credit-balance-all[aria-pressed="true"] { background: #2e4435; border-color: #45614e; }
 .dark-mode .credit-balance-detail-title { color: #e2eae4; }
 .dark-mode .credit-balance-loading { color: #a1aea5; }
 .dark-mode .credit-balance-negative { color: #ff8a80; }
