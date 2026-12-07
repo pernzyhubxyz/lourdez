@@ -232,6 +232,8 @@ tbody tr:hover .row-actions { opacity: 1; }
 .credit-summary-card > small { color: #99a19d; font-size: 9px; }
 .credit-gave { color: #b42318; }
 .credit-received { color: #15803d; }
+.credit-balance-negative { color: #b42318; }
+.credit-balance-positive { color: #15803d; }
 .credit-summary-card > strong.credit-gave,
 .credit-summary-card > span.credit-gave { color: #b42318; }
 .credit-summary-card > strong.credit-received,
@@ -437,6 +439,8 @@ tbody tr:hover .row-actions { opacity: 1; }
 .dark-mode .credit-received,
 .dark-mode .credit-summary-card > strong.credit-received,
 .dark-mode .credit-summary-card > span.credit-received { color: #75d694; }
+.dark-mode .credit-summary-card > strong.credit-balance-negative { color: #ff8a80; }
+.dark-mode .credit-summary-card > strong.credit-balance-positive { color: #75d694; }
 .dark-mode .credit-form-grid label,
 .dark-mode .credit-form-grid input,
 .dark-mode .credit-form-grid select,

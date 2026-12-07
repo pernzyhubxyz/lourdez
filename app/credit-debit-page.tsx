@@ -171,6 +171,7 @@ export default function CreditDebitPage() {
     },
     { gave: 0, received: 0 },
   ), [filteredRecords]);
+  const netBalance = totals.received - totals.gave;
   const customerById = useMemo(
     () => new Map(customers.map((customer) => [customer.id, customer])),
     [customers],
@@ -337,7 +338,9 @@ export default function CreditDebitPage() {
         </article>
         <article className="credit-summary-card">
           <span>NET BALANCE</span>
-          <strong>{formatCurrency(totals.received - totals.gave)}</strong>
+          <strong className={netBalance < 0 ? "credit-balance-negative" : netBalance > 0 ? "credit-balance-positive" : undefined}>
+            {formatCurrency(netBalance)}
+          </strong>
           <small>Received minus given</small>
         </article>
       </div>
