@@ -276,6 +276,14 @@ tbody tr:hover .row-actions { opacity: 1; }
 .credit-profile-picker .primary-button { min-height: 36px; white-space: nowrap; }
 .credit-no-customers { margin: 0; padding: 0 20px 18px; color: #929b97; font-size: 10px; }
 .credit-modal { width: min(100%, 560px); }
+.credit-balances-modal { width: min(100%, 680px); }
+.credit-balance-customer-list { display: flex; max-height: 220px; flex-direction: column; gap: 6px; overflow-y: auto; margin-bottom: 16px; }
+.credit-balance-customer-list button { display: flex; min-height: 37px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 11px; color: #39433e; background: #fff; border: 1px solid #e7ece8; border-radius: 6px; text-align: left; font-size: 10px; cursor: pointer; }
+.credit-balance-customer-list button[aria-pressed="true"] { background: #edf4ef; border-color: #b6d0bc; }
+.credit-balance-customer-list button > strong { font-size: 10px; white-space: nowrap; }
+.credit-balance-detail-title { margin: 0 0 10px; color: #39433e; font-family: var(--font-display); font-size: 12px; }
+.credit-balance-summary-grid { margin-bottom: 0; }
+.credit-balance-loading { margin: 0; color: #929b97; font-size: 10px; }
 .credit-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px 14px; }
 .credit-form-grid label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #505b55; font-size: 10px; font-weight: 600; }
 .credit-form-grid input, .credit-form-grid select, .credit-form-grid textarea { width: 100%; min-width: 0; min-height: 37px; padding: 8px 10px; color: #303936; background: #fff; border: 1px solid #e3e8e4; border-radius: 5px; outline: 0; font-size: 11px; font-weight: 400; }
@@ -445,6 +453,12 @@ tbody tr:hover .row-actions { opacity: 1; }
 .dark-mode .credit-form-grid input,
 .dark-mode .credit-form-grid select,
 .dark-mode .credit-form-grid textarea { color: #e3ebe5; background: #1b221e; border-color: #3b4840; }
+.dark-mode .credit-balance-customer-list button { color: #e3ebe5; background: #1b221e; border-color: #3b4840; }
+.dark-mode .credit-balance-customer-list button[aria-pressed="true"] { background: #2e4435; border-color: #45614e; }
+.dark-mode .credit-balance-detail-title { color: #e2eae4; }
+.dark-mode .credit-balance-loading { color: #a1aea5; }
+.dark-mode .credit-balance-negative { color: #ff8a80; }
+.dark-mode .credit-balance-positive { color: #75d694; }
 .dark-mode .credit-form-grid input::placeholder,
 .dark-mode .credit-form-grid textarea::placeholder { color: #87958b; }
 

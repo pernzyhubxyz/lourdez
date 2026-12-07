@@ -21,7 +21,7 @@ type CreditDebitRecord = {
 };
 
 type Period = "all" | "daily" | "weekly" | "monthly" | "yearly";
-type Modal = "customer" | "transaction" | null;
+type Modal = "customer" | "transaction" | "balances" | null;
 
 type TransactionForm = {
   partyMode: "profile" | "manual";
@@ -110,6 +110,7 @@ export default function CreditDebitPage() {
   const [search, setSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [profileCustomerId, setProfileCustomerId] = useState("");
+  const [balanceCustomerId, setBalanceCustomerId] = useState("");
   const [modal, setModal] = useState<Modal>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerContact, setCustomerContact] = useState("");
@@ -176,12 +177,32 @@ export default function CreditDebitPage() {
     () => new Map(customers.map((customer) => [customer.id, customer])),
     [customers],
   );
+  const customerTotals = useMemo(() => {
+    const result = new Map<string, { gave: number; received: number }>();
+    records.forEach((record) => {
+      if (!record.customer_id) return;
+      const current = result.get(record.customer_id) ?? { gave: 0, received: 0 };
+      current.gave += Number(record.gave_amount ?? 0);
+      current.received += Number(record.received_amount ?? 0);
+      result.set(record.customer_id, current);
+    });
+    return result;
+  }, [records]);
   const selectedCustomer = selectedCustomerId ? customerById.get(selectedCustomerId) : undefined;
+  const balanceCustomer = balanceCustomerId ? customerById.get(balanceCustomerId) : undefined;
+  const selectedCustomerTotals = balanceCustomer
+    ? customerTotals.get(balanceCustomer.id) ?? { gave: 0, received: 0 }
+    : undefined;
 
   function openCustomerModal() {
     setCustomerName("");
     setCustomerContact("");
     setModal("customer");
+  }
+
+  function openCustomerBalances() {
+    setBalanceCustomerId(customers[0]?.id ?? "");
+    setModal("balances");
   }
 
   function openTransactionModal(record?: CreditDebitRecord) {
@@ -431,7 +452,10 @@ export default function CreditDebitPage() {
             <h2>Customer profiles</h2>
             <p>{customers.length} saved {customers.length === 1 ? "customer" : "customers"} · Contact number is optional.</p>
           </div>
-          <button className="secondary-button" type="button" onClick={openCustomerModal}>Add profile</button>
+          <div className="credit-heading-actions">
+            <button className="secondary-button" type="button" onClick={openCustomerBalances}>Customer balances</button>
+            <button className="secondary-button" type="button" onClick={openCustomerModal}>Add profile</button>
+          </div>
         </div>
         {customers.length ? (
           <div className="credit-profile-picker">
@@ -464,12 +488,12 @@ export default function CreditDebitPage() {
 
       {modal && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setModal(null); }}>
-          <section className="record-modal credit-modal" role="dialog" aria-modal="true" aria-labelledby="credit-modal-title">
+          <section className={`record-modal credit-modal ${modal === "balances" ? "credit-balances-modal" : ""}`} role="dialog" aria-modal="true" aria-labelledby="credit-modal-title">
             <div className="modal-heading">
               <div>
-                <p className="eyebrow">{modal === "customer" ? "CUSTOMER PROFILE" : "CREDIT-DEBIT LEDGER"}</p>
-                <h2 id="credit-modal-title">{modal === "customer" ? "Add customer profile" : editingRecordId ? "Edit transaction" : "Add transaction"}</h2>
-                <p>{modal === "customer" ? "Save a name to select it in future transactions." : "Choose a saved profile or enter a name manually."}</p>
+                <p className="eyebrow">{modal === "customer" ? "CUSTOMER PROFILE" : modal === "balances" ? "CUSTOMER LEDGER" : "CREDIT-DEBIT LEDGER"}</p>
+                <h2 id="credit-modal-title">{modal === "customer" ? "Add customer profile" : modal === "balances" ? "Customer balances" : editingRecordId ? "Edit transaction" : "Add transaction"}</h2>
+                <p>{modal === "customer" ? "Save a name to select it in future transactions." : modal === "balances" ? "All-time totals for each customer." : "Choose a saved profile or enter a name manually."}</p>
               </div>
               <button className="icon-button modal-close" type="button" onClick={() => setModal(null)} aria-label="Close" disabled={saving}>×</button>
             </div>
@@ -488,7 +512,7 @@ export default function CreditDebitPage() {
                   <button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
                 </div>
               </form>
-            ) : (
+            ) : modal === "transaction" ? (
               <form onSubmit={saveTransaction}>
                 <div className="credit-form-grid">
                   <label className="full-field">Customer
@@ -542,6 +566,67 @@ export default function CreditDebitPage() {
                   <button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : editingRecordId ? "Save changes" : "Save transaction"}</button>
                 </div>
               </form>
+            ) : (
+              <div>
+                {customers.length ? (
+                  <div className="credit-balance-customer-list" aria-label="Customer balances">
+                    {customers.map((customer) => {
+                      const customerTotal = customerTotals.get(customer.id) ?? { gave: 0, received: 0 };
+                      const balance = customerTotal.received - customerTotal.gave;
+                      const balanceClass = balance < 0
+                        ? "credit-balance-negative"
+                        : balance > 0
+                          ? "credit-balance-positive"
+                          : "";
+                      return (
+                        <button
+                          key={customer.id}
+                          type="button"
+                          aria-pressed={balanceCustomerId === customer.id}
+                          onClick={() => setBalanceCustomerId(customer.id)}
+                        >
+                          <span>{customer.name}</span>
+                          <strong className={balanceClass}>{loading ? "Loading…" : formatCurrency(balance)}</strong>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : <p className="credit-no-customers">No customer profiles to show.</p>}
+                {balanceCustomer && selectedCustomerTotals && (
+                  <>
+                    <h3 className="credit-balance-detail-title">{balanceCustomer.name}</h3>
+                    {loading ? (
+                      <p className="credit-balance-loading">Loading transaction totals…</p>
+                    ) : (
+                      <div className="credit-summary-grid credit-balance-summary-grid">
+                        <article className="credit-summary-card">
+                          <span className="credit-received">TOTAL RECEIVED</span>
+                          <strong className="credit-received">{formatCurrency(selectedCustomerTotals.received)}</strong>
+                        </article>
+                        <article className="credit-summary-card">
+                          <span className="credit-gave">TOTAL GIVEN</span>
+                          <strong className="credit-gave">{formatCurrency(selectedCustomerTotals.gave)}</strong>
+                        </article>
+                        <article className="credit-summary-card">
+                          <span>BALANCE</span>
+                          <strong className={
+                            selectedCustomerTotals.received - selectedCustomerTotals.gave < 0
+                              ? "credit-balance-negative"
+                              : selectedCustomerTotals.received - selectedCustomerTotals.gave > 0
+                                ? "credit-balance-positive"
+                                : undefined
+                          }>
+                            {formatCurrency(selectedCustomerTotals.received - selectedCustomerTotals.gave)}
+                          </strong>
+                        </article>
+                      </div>
+                    )}
+                  </>
+                )}
+                <div className="modal-actions">
+                  <button type="button" className="secondary-button" onClick={() => setModal(null)}>Close</button>
+                </div>
+              </div>
             )}
           </section>
         </div>
