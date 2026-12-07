@@ -255,16 +255,56 @@ create table if not exists public.credit_debit_transactions (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   customer_id uuid,
   customer_name text not null check (char_length(trim(customer_name)) between 1 and 120),
-  direction text not null check (direction in ('gave', 'received')),
-  amount numeric(14, 2) not null check (amount > 0),
+  gave_amount numeric(14, 2),
+  received_amount numeric(14, 2),
   notes text check (notes is null or char_length(notes) <= 1000),
   transaction_at timestamptz not null default now(),
   due_date date,
   created_at timestamptz not null default now(),
+  constraint credit_debit_transactions_amounts_check check (
+    (gave_amount is null or gave_amount > 0)
+    and (received_amount is null or received_amount > 0)
+    and (gave_amount is not null or received_amount is not null)
+  ),
   constraint credit_debit_transactions_customer_fkey
     foreign key (user_id, customer_id)
     references public.credit_debit_customers (user_id, id)
 );
+
+alter table public.credit_debit_transactions
+  add column if not exists gave_amount numeric(14, 2),
+  add column if not exists received_amount numeric(14, 2);
+
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'credit_debit_transactions'
+      and column_name = 'direction'
+  ) and exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'credit_debit_transactions'
+      and column_name = 'amount'
+  ) then
+    update public.credit_debit_transactions
+      set gave_amount = case when direction = 'gave' then amount else gave_amount end,
+          received_amount = case when direction = 'received' then amount else received_amount end
+      where gave_amount is null and received_amount is null;
+  end if;
+end;
+$$;
+
+alter table public.credit_debit_transactions
+  drop column if exists direction,
+  drop column if exists amount,
+  drop constraint if exists credit_debit_transactions_amounts_check,
+  add constraint credit_debit_transactions_amounts_check check (
+    (gave_amount is null or gave_amount > 0)
+    and (received_amount is null or received_amount > 0)
+    and (gave_amount is not null or received_amount is not null)
+  );
 
 alter table public.credit_debit_transactions enable row level security;
 

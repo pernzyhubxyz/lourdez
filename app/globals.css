@@ -248,9 +248,6 @@ tbody tr:hover .row-actions { opacity: 1; }
 .credit-table td strong, .credit-table td small { display: block; }
 .credit-table td strong { color: #39433e; font-size: 10px; font-weight: 600; }
 .credit-table td small { margin-top: 4px; color: #929b97; font-size: 9px; }
-.credit-direction { display: inline-flex; padding: 5px 8px; border-radius: 12px; font-size: 9px; font-weight: 600; }
-.credit-direction.gave { color: #a76e45; background: #fbf1e7; }
-.credit-direction.received { color: #47805c; background: #edf6ef; }
 .credit-amount { color: #3a5547; font-weight: 600; }
 .credit-notes { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
 .credit-table-empty { height: 120px; color: #969e9a; text-align: center; }
@@ -271,11 +268,6 @@ tbody tr:hover .row-actions { opacity: 1; }
 .credit-form-grid textarea { resize: vertical; }
 .credit-form-grid input:focus, .credit-form-grid select:focus, .credit-form-grid textarea:focus { border-color: #8eaf9a; box-shadow: 0 0 0 2px #eaf2ed; }
 .required-mark, .optional-mark { color: #98a19b; font-size: 8px; font-weight: 400; }
-.credit-direction-picker { display: flex; gap: 8px; margin: 0; padding: 0; border: 0; }
-.credit-direction-picker legend { margin-bottom: 7px; color: #505b55; font-size: 10px; font-weight: 600; }
-.credit-direction-picker button { min-height: 36px; flex: 1; color: #68736d; background: #fff; border: 1px solid #e4e9e5; border-radius: 5px; font-size: 10px; }
-.credit-direction-picker button.selected.gave { color: #a76e45; background: #fbf1e7; border-color: #ead2bc; font-weight: 600; }
-.credit-direction-picker button.selected.received { color: #47805c; background: #edf6ef; border-color: #cfe2d3; font-weight: 600; }
 .credit-field-hint { color: #a9783b; font-size: 9px; font-weight: 400; line-height: 1.45; }
 
 .setup-page, .loading-screen { display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; background: #f5f7f4; }
@@ -417,26 +409,20 @@ tbody tr:hover .row-actions { opacity: 1; }
 .dark-mode .credit-customer-list strong { color: #e2eae4; }
 .dark-mode .credit-period-filter button,
 .dark-mode .credit-search,
-.dark-mode .credit-direction-picker button { color: #d3ddd5; background: #28322c; border-color: #3b4840; }
 .dark-mode .credit-period-filter button[aria-pressed="true"] { color: #c3e4cd; background: #2e4435; border-color: #45614e; }
 .dark-mode .credit-search { color: #e4ebe6; }
 .dark-mode .credit-table-wrap,
 .dark-mode .credit-table td { border-color: #303b34; }
 .dark-mode .credit-table td { color: #bac6bd; }
 .dark-mode .credit-amount { color: #b9ddc3; }
-.dark-mode .credit-direction.gave { color: #e6bf9e; background: #423527; }
-.dark-mode .credit-direction.received { color: #b5dfbf; background: #2b4031; }
 .dark-mode .credit-customer-list li { border-color: #354139; }
 .dark-mode .credit-customer-avatar { color: #c3e1cb; background: #34443a; }
 .dark-mode .credit-form-grid label,
-.dark-mode .credit-direction-picker legend { color: #c4d0c7; }
 .dark-mode .credit-form-grid input,
 .dark-mode .credit-form-grid select,
 .dark-mode .credit-form-grid textarea { color: #e3ebe5; background: #1b221e; border-color: #3b4840; }
 .dark-mode .credit-form-grid input::placeholder,
 .dark-mode .credit-form-grid textarea::placeholder { color: #87958b; }
-.dark-mode .credit-direction-picker button.selected.gave { color: #e6bf9e; background: #423527; border-color: #66503a; }
-.dark-mode .credit-direction-picker button.selected.received { color: #b5dfbf; background: #2b4031; border-color: #41634a; }
 
 @media (min-width: 1500px) {
   .page-content { padding-top: 44px; }

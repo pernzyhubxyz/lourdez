@@ -13,8 +13,8 @@ type CreditDebitRecord = {
   id: string;
   customer_id: string | null;
   customer_name: string;
-  direction: "gave" | "received";
-  amount: number;
+  gave_amount: number | null;
+  received_amount: number | null;
   notes: string | null;
   transaction_at: string;
   due_date: string | null;
@@ -27,8 +27,8 @@ type TransactionForm = {
   partyMode: "profile" | "manual";
   customerId: string;
   manualName: string;
-  direction: CreditDebitRecord["direction"];
-  amount: string;
+  gaveAmount: string;
+  receivedAmount: string;
   notes: string;
   transactionAt: string;
   dueDate: string;
@@ -92,8 +92,8 @@ function emptyTransactionForm(customers: Customer[]): TransactionForm {
     partyMode: customers.length ? "profile" : "manual",
     customerId: customers[0]?.id ?? "",
     manualName: "",
-    direction: "gave",
-    amount: "",
+    gaveAmount: "",
+    receivedAmount: "",
     notes: "",
     transactionAt: localDateTimeValue(),
     dueDate: "",
@@ -123,7 +123,7 @@ export default function CreditDebitPage() {
         .order("name", { ascending: true }),
       supabase
         .from("credit_debit_transactions")
-        .select("id,customer_id,customer_name,direction,amount,notes,transaction_at,due_date")
+        .select("id,customer_id,customer_name,gave_amount,received_amount,notes,transaction_at,due_date")
         .order("transaction_at", { ascending: false }),
     ]);
 
@@ -161,7 +161,8 @@ export default function CreditDebitPage() {
 
   const totals = useMemo(() => filteredRecords.reduce(
     (result, record) => {
-      result[record.direction] += Number(record.amount);
+      result.gave += Number(record.gave_amount ?? 0);
+      result.received += Number(record.received_amount ?? 0);
       return result;
     },
     { gave: 0, received: 0 },
@@ -220,14 +221,22 @@ export default function CreditDebitPage() {
       ? customers.find((item) => item.id === transactionForm.customerId)
       : undefined;
     const customerNameValue = customer?.name ?? transactionForm.manualName.trim();
-    const amount = Number(transactionForm.amount);
+    const gaveAmount = transactionForm.gaveAmount.trim() ? Number(transactionForm.gaveAmount) : null;
+    const receivedAmount = transactionForm.receivedAmount.trim() ? Number(transactionForm.receivedAmount) : null;
     const transactionDate = new Date(transactionForm.transactionAt);
     if (!customerNameValue) {
       setError(transactionForm.partyMode === "profile" ? "Choose a customer profile or use manual entry." : "Enter a customer name.");
       return;
     }
-    if (!Number.isFinite(amount) || amount <= 0) {
-      setError("Enter an amount greater than zero.");
+    if (gaveAmount === null && receivedAmount === null) {
+      setError("Enter an amount for You gave, You received, or both.");
+      return;
+    }
+    if (
+      (gaveAmount !== null && (!Number.isFinite(gaveAmount) || gaveAmount <= 0)) ||
+      (receivedAmount !== null && (!Number.isFinite(receivedAmount) || receivedAmount <= 0))
+    ) {
+      setError("Each entered amount must be greater than zero.");
       return;
     }
     if (!transactionForm.transactionAt || Number.isNaN(transactionDate.getTime())) {
@@ -240,8 +249,8 @@ export default function CreditDebitPage() {
     const { error: saveError } = await supabase.from("credit_debit_transactions").insert({
       customer_id: customer?.id ?? null,
       customer_name: customerNameValue,
-      direction: transactionForm.direction,
-      amount,
+      gave_amount: gaveAmount,
+      received_amount: receivedAmount,
       notes: transactionForm.notes.trim() || null,
       transaction_at: transactionDate.toISOString(),
       due_date: transactionForm.dueDate || null,
@@ -276,12 +285,12 @@ export default function CreditDebitPage() {
         <article className="credit-summary-card">
           <span>YOU GAVE</span>
           <strong>{formatCurrency(totals.gave)}</strong>
-          <small>{filteredRecords.filter((record) => record.direction === "gave").length} transactions</small>
+          <small>{filteredRecords.filter((record) => record.gave_amount !== null).length} transactions</small>
         </article>
         <article className="credit-summary-card">
           <span>YOU RECEIVED</span>
           <strong>{formatCurrency(totals.received)}</strong>
-          <small>{filteredRecords.filter((record) => record.direction === "received").length} transactions</small>
+          <small>{filteredRecords.filter((record) => record.received_amount !== null).length} transactions</small>
         </article>
         <article className="credit-summary-card">
           <span>NET BALANCE</span>
@@ -323,7 +332,7 @@ export default function CreditDebitPage() {
         <div className="credit-table-wrap">
           <table className="credit-table">
             <thead>
-              <tr><th>DATE &amp; TIME</th><th>CUSTOMER</th><th>TYPE</th><th>AMOUNT</th><th>DUE DATE</th><th>NOTES</th></tr>
+              <tr><th>DATE &amp; TIME</th><th>CUSTOMER</th><th>YOU GAVE</th><th>YOU RECEIVED</th><th>DUE DATE</th><th>NOTES</th></tr>
             </thead>
             <tbody>
               {loading ? (
@@ -337,8 +346,8 @@ export default function CreditDebitPage() {
                       <strong>{record.customer_name}</strong>
                       {customer?.contact_number && <small>{customer.contact_number}</small>}
                     </td>
-                    <td><span className={`credit-direction ${record.direction}`}>{record.direction === "gave" ? "You gave" : "You received"}</span></td>
-                    <td className="credit-amount">{formatCurrency(Number(record.amount))}</td>
+                    <td className="credit-amount">{record.gave_amount === null ? "—" : formatCurrency(Number(record.gave_amount))}</td>
+                    <td className="credit-amount">{record.received_amount === null ? "—" : formatCurrency(Number(record.received_amount))}</td>
                     <td>{formatDueDate(record.due_date)}</td>
                     <td className="credit-notes" title={record.notes ?? undefined}>{record.notes || "—"}</td>
                   </tr>
@@ -435,24 +444,13 @@ export default function CreditDebitPage() {
                       <input value={transactionForm.manualName} onChange={(event) => setTransactionForm((current) => ({ ...current, manualName: event.target.value }))} maxLength={120} required />
                     </label>
                   )}
-                  <fieldset className="credit-direction-picker full-field">
-                    <legend>Transaction type</legend>
-                    <button
-                      type="button"
-                      className={transactionForm.direction === "gave" ? "selected gave" : ""}
-                      aria-pressed={transactionForm.direction === "gave"}
-                      onClick={() => setTransactionForm((current) => ({ ...current, direction: "gave" }))}
-                    >You gave</button>
-                    <button
-                      type="button"
-                      className={transactionForm.direction === "received" ? "selected received" : ""}
-                      aria-pressed={transactionForm.direction === "received"}
-                      onClick={() => setTransactionForm((current) => ({ ...current, direction: "received" }))}
-                    >You received</button>
-                  </fieldset>
-                  <label className="full-field">Amount (₱)
-                    <input type="number" min="0.01" step="0.01" value={transactionForm.amount} onChange={(event) => setTransactionForm((current) => ({ ...current, amount: event.target.value }))} required />
+                  <label>You gave (₱) <span className="optional-mark">Optional</span>
+                    <input type="number" min="0.01" step="0.01" value={transactionForm.gaveAmount} onChange={(event) => setTransactionForm((current) => ({ ...current, gaveAmount: event.target.value }))} />
                   </label>
+                  <label>You received (₱) <span className="optional-mark">Optional</span>
+                    <input type="number" min="0.01" step="0.01" value={transactionForm.receivedAmount} onChange={(event) => setTransactionForm((current) => ({ ...current, receivedAmount: event.target.value }))} />
+                  </label>
+                  <p className="credit-field-hint full-field">Enter one amount or both to record an exchange in a single transaction.</p>
                   <label>Date and time
                     <input type="datetime-local" value={transactionForm.transactionAt} onChange={(event) => setTransactionForm((current) => ({ ...current, transactionAt: event.target.value }))} required />
                   </label>
