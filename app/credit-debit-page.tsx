@@ -108,6 +108,7 @@ export default function CreditDebitPage() {
   const [error, setError] = useState("");
   const [period, setPeriod] = useState<Period>("all");
   const [search, setSearch] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [modal, setModal] = useState<Modal>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerContact, setCustomerContact] = useState("");
@@ -153,12 +154,13 @@ export default function CreditDebitPage() {
   const filteredRecords = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
     return records.filter((record) => {
+      if (selectedCustomerId && record.customer_id !== selectedCustomerId) return false;
       if (!isInPeriod(record, period, now)) return false;
       return !normalizedSearch ||
         record.customer_name.toLowerCase().includes(normalizedSearch) ||
         (record.notes ?? "").toLowerCase().includes(normalizedSearch);
     });
-  }, [records, period, search, now]);
+  }, [records, period, search, selectedCustomerId, now]);
 
   const totals = useMemo(() => filteredRecords.reduce(
     (result, record) => {
@@ -172,6 +174,7 @@ export default function CreditDebitPage() {
     () => new Map(customers.map((customer) => [customer.id, customer])),
     [customers],
   );
+  const selectedCustomer = selectedCustomerId ? customerById.get(selectedCustomerId) : undefined;
 
   function openCustomerModal() {
     setCustomerName("");
@@ -322,13 +325,13 @@ export default function CreditDebitPage() {
 
       <div className="credit-summary-grid" aria-label="Transaction totals">
         <article className="credit-summary-card">
-          <span>YOU GAVE</span>
-          <strong>{formatCurrency(totals.gave)}</strong>
+          <span className="credit-gave">YOU GAVE</span>
+          <strong className="credit-gave">{formatCurrency(totals.gave)}</strong>
           <small>{filteredRecords.filter((record) => record.gave_amount !== null).length} transactions</small>
         </article>
         <article className="credit-summary-card">
-          <span>YOU RECEIVED</span>
-          <strong>{formatCurrency(totals.received)}</strong>
+          <span className="credit-received">YOU RECEIVED</span>
+          <strong className="credit-received">{formatCurrency(totals.received)}</strong>
           <small>{filteredRecords.filter((record) => record.received_amount !== null).length} transactions</small>
         </article>
         <article className="credit-summary-card">
@@ -342,7 +345,7 @@ export default function CreditDebitPage() {
         <div className="credit-panel-heading">
           <div>
             <h2>Transactions</h2>
-            <p>Review and filter your credit-debit activity.</p>
+            <p>{selectedCustomer ? `Transactions and totals for ${selectedCustomer.name}.` : "Review and filter your credit-debit activity."}</p>
           </div>
           <span className="credit-record-count">{filteredRecords.length} {filteredRecords.length === 1 ? "record" : "records"}</span>
         </div>
@@ -371,7 +374,7 @@ export default function CreditDebitPage() {
         <div className="credit-table-wrap">
           <table className="credit-table">
             <thead>
-              <tr><th>DATE &amp; TIME</th><th>CUSTOMER</th><th>YOU GAVE</th><th>YOU RECEIVED</th><th>DUE DATE</th><th>NOTES</th><th><span className="sr-only">Actions</span></th></tr>
+              <tr><th>DATE &amp; TIME</th><th>CUSTOMER</th><th className="credit-gave">YOU GAVE</th><th className="credit-received">YOU RECEIVED</th><th>DUE DATE</th><th>NOTES</th><th><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>
               {loading ? (
@@ -385,8 +388,8 @@ export default function CreditDebitPage() {
                       <strong>{record.customer_name}</strong>
                       {customer?.contact_number && <small>{customer.contact_number}</small>}
                     </td>
-                    <td className="credit-amount">{record.gave_amount === null ? "—" : formatCurrency(Number(record.gave_amount))}</td>
-                    <td className="credit-amount">{record.received_amount === null ? "—" : formatCurrency(Number(record.received_amount))}</td>
+                    <td className="credit-amount credit-gave">{record.gave_amount === null ? "—" : formatCurrency(Number(record.gave_amount))}</td>
+                    <td className="credit-amount credit-received">{record.received_amount === null ? "—" : formatCurrency(Number(record.received_amount))}</td>
                     <td>{formatDueDate(record.due_date)}</td>
                     <td className="credit-notes" title={record.notes ?? undefined}>{record.notes || "—"}</td>
                     <td>
@@ -423,8 +426,15 @@ export default function CreditDebitPage() {
           <ul className="credit-customer-list">
             {customers.map((customer) => (
               <li key={customer.id}>
-                <span className="credit-customer-avatar">{customer.name.charAt(0).toUpperCase()}</span>
-                <span><strong>{customer.name}</strong><small>{customer.contact_number || "No contact number"}</small></span>
+                <button
+                  type="button"
+                  className="credit-customer-select"
+                  aria-pressed={selectedCustomerId === customer.id}
+                  onClick={() => setSelectedCustomerId((current) => current === customer.id ? null : customer.id)}
+                >
+                  <span className="credit-customer-avatar">{customer.name.charAt(0).toUpperCase()}</span>
+                  <span><strong>{customer.name}</strong><small>{customer.contact_number || "No contact number"}</small></span>
+                </button>
               </li>
             ))}
           </ul>
