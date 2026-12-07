@@ -439,19 +439,20 @@ export default function CreditDebitPage() {
                 onChange={(event) => setProfileCustomerId(event.target.value)}
               >
                 <option value="">Select a customer</option>
+                <option value="all">All transactions</option>
                 {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
               </select>
             </label>
-            {profileCustomerId && customerById.has(profileCustomerId) && (
+            {profileCustomerId && (profileCustomerId === "all" || customerById.has(profileCustomerId)) && (
               <button
                 className="primary-button"
                 type="button"
                 onClick={() => {
-                  setSelectedCustomerId(profileCustomerId);
+                  setSelectedCustomerId(profileCustomerId === "all" ? null : profileCustomerId);
                   document.getElementById("credit-transactions")?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }}
               >
-                Show transaction records
+                {profileCustomerId === "all" ? "Show all transactions" : "Show transaction records"}
               </button>
             )}
           </div>
