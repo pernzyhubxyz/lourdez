@@ -1,0 +1,477 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+type Customer = {
+  id: string;
+  name: string;
+  contact_number: string | null;
+};
+
+type CreditDebitRecord = {
+  id: string;
+  customer_id: string | null;
+  customer_name: string;
+  direction: "gave" | "received";
+  amount: number;
+  notes: string | null;
+  transaction_at: string;
+  due_date: string | null;
+};
+
+type Period = "all" | "daily" | "weekly" | "monthly" | "yearly";
+type Modal = "customer" | "transaction" | null;
+
+type TransactionForm = {
+  partyMode: "profile" | "manual";
+  customerId: string;
+  manualName: string;
+  direction: CreditDebitRecord["direction"];
+  amount: string;
+  notes: string;
+  transactionAt: string;
+  dueDate: string;
+};
+
+const PERIODS: Period[] = ["all", "daily", "weekly", "monthly", "yearly"];
+
+function dateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function localDateTimeValue(date = new Date()) {
+  return `${dateKey(date)}T${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+function formatTransactionDate(value: string) {
+  return new Intl.DateTimeFormat("en-PH", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function formatDueDate(value: string | null) {
+  return value
+    ? new Date(`${value}T00:00:00`).toLocaleDateString("en-PH", {
+        month: "short",
+        day: "2-digit",
+        year: "numeric",
+      })
+    : "—";
+}
+
+function isInPeriod(record: CreditDebitRecord, period: Period, now: Date) {
+  if (period === "all") return true;
+  const date = new Date(record.transaction_at);
+  if (period === "daily") return dateKey(date) === dateKey(now);
+  if (period === "monthly") {
+    return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+  }
+  if (period === "yearly") return date.getFullYear() === now.getFullYear();
+
+  const firstDayOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  const nextWeek = new Date(firstDayOfWeek);
+  nextWeek.setDate(firstDayOfWeek.getDate() + 7);
+  return date >= firstDayOfWeek && date < nextWeek;
+}
+
+function emptyTransactionForm(customers: Customer[]): TransactionForm {
+  return {
+    partyMode: customers.length ? "profile" : "manual",
+    customerId: customers[0]?.id ?? "",
+    manualName: "",
+    direction: "gave",
+    amount: "",
+    notes: "",
+    transactionAt: localDateTimeValue(),
+    dueDate: "",
+  };
+}
+
+export default function CreditDebitPage() {
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [records, setRecords] = useState<CreditDebitRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [period, setPeriod] = useState<Period>("all");
+  const [search, setSearch] = useState("");
+  const [modal, setModal] = useState<Modal>(null);
+  const [customerName, setCustomerName] = useState("");
+  const [customerContact, setCustomerContact] = useState("");
+  const [transactionForm, setTransactionForm] = useState<TransactionForm>(() => emptyTransactionForm([]));
+
+  const loadData = useCallback(async () => {
+    if (!supabase) return;
+    setLoading(true);
+    const [customerResult, recordResult] = await Promise.all([
+      supabase
+        .from("credit_debit_customers")
+        .select("id,name,contact_number")
+        .order("name", { ascending: true }),
+      supabase
+        .from("credit_debit_transactions")
+        .select("id,customer_id,customer_name,direction,amount,notes,transaction_at,due_date")
+        .order("transaction_at", { ascending: false }),
+    ]);
+
+    const errors: string[] = [];
+    if (customerResult.error) {
+      errors.push(`Could not load customer profiles: ${customerResult.error.message}`);
+      setCustomers([]);
+    } else {
+      setCustomers((customerResult.data ?? []) as Customer[]);
+    }
+    if (recordResult.error) {
+      errors.push(`Could not load credit-debit transactions: ${recordResult.error.message}`);
+      setRecords([]);
+    } else {
+      setRecords((recordResult.data ?? []) as CreditDebitRecord[]);
+    }
+    setError(errors.join(" "));
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const now = new Date();
+  const filteredRecords = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+    return records.filter((record) => {
+      if (!isInPeriod(record, period, now)) return false;
+      return !normalizedSearch ||
+        record.customer_name.toLowerCase().includes(normalizedSearch) ||
+        (record.notes ?? "").toLowerCase().includes(normalizedSearch);
+    });
+  }, [records, period, search, now]);
+
+  const totals = useMemo(() => filteredRecords.reduce(
+    (result, record) => {
+      result[record.direction] += Number(record.amount);
+      return result;
+    },
+    { gave: 0, received: 0 },
+  ), [filteredRecords]);
+  const customerById = useMemo(
+    () => new Map(customers.map((customer) => [customer.id, customer])),
+    [customers],
+  );
+
+  function openCustomerModal() {
+    setCustomerName("");
+    setCustomerContact("");
+    setModal("customer");
+  }
+
+  function openTransactionModal() {
+    setTransactionForm(emptyTransactionForm(customers));
+    setModal("transaction");
+  }
+
+  async function saveCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    const name = customerName.trim();
+    if (!name) {
+      setError("Customer name is required.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    const { data, error: saveError } = await supabase
+      .from("credit_debit_customers")
+      .insert({
+        name,
+        contact_number: customerContact.trim() || null,
+      })
+      .select("id,name,contact_number")
+      .single();
+    setSaving(false);
+    if (saveError) {
+      setError(`Could not save customer profile: ${saveError.message}`);
+      return;
+    }
+
+    const customer = data as Customer;
+    setCustomers((current) => [...current, customer].sort((a, b) => a.name.localeCompare(b.name)));
+    setTransactionForm((current) => ({ ...current, partyMode: "profile", customerId: customer.id }));
+    setModal(null);
+  }
+
+  async function saveTransaction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    const customer = transactionForm.partyMode === "profile"
+      ? customers.find((item) => item.id === transactionForm.customerId)
+      : undefined;
+    const customerNameValue = customer?.name ?? transactionForm.manualName.trim();
+    const amount = Number(transactionForm.amount);
+    const transactionDate = new Date(transactionForm.transactionAt);
+    if (!customerNameValue) {
+      setError(transactionForm.partyMode === "profile" ? "Choose a customer profile or use manual entry." : "Enter a customer name.");
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError("Enter an amount greater than zero.");
+      return;
+    }
+    if (!transactionForm.transactionAt || Number.isNaN(transactionDate.getTime())) {
+      setError("Enter a valid transaction date and time.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    const { error: saveError } = await supabase.from("credit_debit_transactions").insert({
+      customer_id: customer?.id ?? null,
+      customer_name: customerNameValue,
+      direction: transactionForm.direction,
+      amount,
+      notes: transactionForm.notes.trim() || null,
+      transaction_at: transactionDate.toISOString(),
+      due_date: transactionForm.dueDate || null,
+    });
+    setSaving(false);
+    if (saveError) {
+      setError(`Could not save transaction: ${saveError.message}`);
+      return;
+    }
+
+    setModal(null);
+    await loadData();
+  }
+
+  return (
+    <section className="credit-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">CUSTOMER LEDGER</p>
+          <h1>Credit-debit</h1>
+          <p className="page-subtitle">Keep customer profiles and track money given or received.</p>
+        </div>
+        <div className="credit-heading-actions">
+          <button className="secondary-button" type="button" onClick={openCustomerModal}>Add customer</button>
+          <button className="primary-button add-button" type="button" onClick={openTransactionModal}>+ Add transaction</button>
+        </div>
+      </div>
+
+      {error && <div className="banner-error" role="alert">{error}<button type="button" onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
+
+      <div className="credit-summary-grid" aria-label="Transaction totals">
+        <article className="credit-summary-card">
+          <span>YOU GAVE</span>
+          <strong>{formatCurrency(totals.gave)}</strong>
+          <small>{filteredRecords.filter((record) => record.direction === "gave").length} transactions</small>
+        </article>
+        <article className="credit-summary-card">
+          <span>YOU RECEIVED</span>
+          <strong>{formatCurrency(totals.received)}</strong>
+          <small>{filteredRecords.filter((record) => record.direction === "received").length} transactions</small>
+        </article>
+        <article className="credit-summary-card">
+          <span>NET BALANCE</span>
+          <strong>{formatCurrency(totals.received - totals.gave)}</strong>
+          <small>Received minus given</small>
+        </article>
+      </div>
+
+      <section className="credit-panel">
+        <div className="credit-panel-heading">
+          <div>
+            <h2>Transactions</h2>
+            <p>Review and filter your credit-debit activity.</p>
+          </div>
+          <span className="credit-record-count">{filteredRecords.length} {filteredRecords.length === 1 ? "record" : "records"}</span>
+        </div>
+        <div className="credit-toolbar">
+          <div className="credit-period-filter" role="group" aria-label="Filter transactions by period">
+            {PERIODS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={period === item}
+                onClick={() => setPeriod(item)}
+              >
+                {item.charAt(0).toUpperCase() + item.slice(1)}
+              </button>
+            ))}
+          </div>
+          <input
+            className="credit-search"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search customer or notes"
+            aria-label="Search transactions"
+          />
+        </div>
+        <div className="credit-table-wrap">
+          <table className="credit-table">
+            <thead>
+              <tr><th>DATE &amp; TIME</th><th>CUSTOMER</th><th>TYPE</th><th>AMOUNT</th><th>DUE DATE</th><th>NOTES</th></tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td className="credit-table-empty" colSpan={6}><span className="loader" /> Loading transactions…</td></tr>
+              ) : filteredRecords.length ? filteredRecords.map((record) => {
+                const customer = record.customer_id ? customerById.get(record.customer_id) : undefined;
+                return (
+                  <tr key={record.id}>
+                    <td>{formatTransactionDate(record.transaction_at)}</td>
+                    <td>
+                      <strong>{record.customer_name}</strong>
+                      {customer?.contact_number && <small>{customer.contact_number}</small>}
+                    </td>
+                    <td><span className={`credit-direction ${record.direction}`}>{record.direction === "gave" ? "You gave" : "You received"}</span></td>
+                    <td className="credit-amount">{formatCurrency(Number(record.amount))}</td>
+                    <td>{formatDueDate(record.due_date)}</td>
+                    <td className="credit-notes" title={record.notes ?? undefined}>{record.notes || "—"}</td>
+                  </tr>
+                );
+              }) : (
+                <tr>
+                  <td className="credit-table-empty" colSpan={6}>
+                    {records.length
+                      ? "No transactions match this period or search."
+                      : "No transactions yet. Add a transaction to get started."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="credit-panel credit-customers-panel">
+        <div className="credit-panel-heading">
+          <div>
+            <h2>Customer profiles</h2>
+            <p>{customers.length} saved {customers.length === 1 ? "customer" : "customers"} · Contact number is optional.</p>
+          </div>
+          <button className="secondary-button" type="button" onClick={openCustomerModal}>Add profile</button>
+        </div>
+        {customers.length ? (
+          <ul className="credit-customer-list">
+            {customers.map((customer) => (
+              <li key={customer.id}>
+                <span className="credit-customer-avatar">{customer.name.charAt(0).toUpperCase()}</span>
+                <span><strong>{customer.name}</strong><small>{customer.contact_number || "No contact number"}</small></span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="credit-no-customers">No profiles saved. You can still add a transaction using manual entry.</p>}
+      </section>
+
+      {modal && (
+        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setModal(null); }}>
+          <section className="record-modal credit-modal" role="dialog" aria-modal="true" aria-labelledby="credit-modal-title">
+            <div className="modal-heading">
+              <div>
+                <p className="eyebrow">{modal === "customer" ? "CUSTOMER PROFILE" : "CREDIT-DEBIT LEDGER"}</p>
+                <h2 id="credit-modal-title">{modal === "customer" ? "Add customer profile" : "Add transaction"}</h2>
+                <p>{modal === "customer" ? "Save a name to select it in future transactions." : "Choose a saved profile or enter a name manually."}</p>
+              </div>
+              <button className="icon-button modal-close" type="button" onClick={() => setModal(null)} aria-label="Close" disabled={saving}>×</button>
+            </div>
+            {modal === "customer" ? (
+              <form onSubmit={saveCustomer}>
+                <div className="credit-form-grid">
+                  <label className="full-field">Name <span className="required-mark">Required</span>
+                    <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} maxLength={120} required autoFocus />
+                  </label>
+                  <label className="full-field">Contact number <span className="optional-mark">Optional</span>
+                    <input type="tel" value={customerContact} onChange={(event) => setCustomerContact(event.target.value)} maxLength={40} />
+                  </label>
+                </div>
+                <div className="modal-actions">
+                  <button type="button" className="secondary-button" onClick={() => setModal(null)} disabled={saving}>Cancel</button>
+                  <button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={saveTransaction}>
+                <div className="credit-form-grid">
+                  <label className="full-field">Customer
+                    <select
+                      value={transactionForm.partyMode}
+                      onChange={(event) => setTransactionForm((current) => ({
+                        ...current,
+                        partyMode: event.target.value as TransactionForm["partyMode"],
+                      }))}
+                    >
+                      <option value="profile">Choose a saved profile</option>
+                      <option value="manual">Enter manually</option>
+                    </select>
+                  </label>
+                  {transactionForm.partyMode === "profile" ? (
+                    <label className="full-field">Customer profile
+                      <select
+                        value={transactionForm.customerId}
+                        onChange={(event) => setTransactionForm((current) => ({ ...current, customerId: event.target.value }))}
+                        required
+                      >
+                        <option value="">Select a customer</option>
+                        {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+                      </select>
+                      {!customers.length && <span className="credit-field-hint">No profiles yet. Add one above, or switch to manual entry.</span>}
+                    </label>
+                  ) : (
+                    <label className="full-field">Customer name
+                      <input value={transactionForm.manualName} onChange={(event) => setTransactionForm((current) => ({ ...current, manualName: event.target.value }))} maxLength={120} required />
+                    </label>
+                  )}
+                  <fieldset className="credit-direction-picker full-field">
+                    <legend>Transaction type</legend>
+                    <button
+                      type="button"
+                      className={transactionForm.direction === "gave" ? "selected gave" : ""}
+                      aria-pressed={transactionForm.direction === "gave"}
+                      onClick={() => setTransactionForm((current) => ({ ...current, direction: "gave" }))}
+                    >You gave</button>
+                    <button
+                      type="button"
+                      className={transactionForm.direction === "received" ? "selected received" : ""}
+                      aria-pressed={transactionForm.direction === "received"}
+                      onClick={() => setTransactionForm((current) => ({ ...current, direction: "received" }))}
+                    >You received</button>
+                  </fieldset>
+                  <label className="full-field">Amount (₱)
+                    <input type="number" min="0.01" step="0.01" value={transactionForm.amount} onChange={(event) => setTransactionForm((current) => ({ ...current, amount: event.target.value }))} required />
+                  </label>
+                  <label>Date and time
+                    <input type="datetime-local" value={transactionForm.transactionAt} onChange={(event) => setTransactionForm((current) => ({ ...current, transactionAt: event.target.value }))} required />
+                  </label>
+                  <label>Due date <span className="optional-mark">Optional</span>
+                    <input type="date" value={transactionForm.dueDate} onChange={(event) => setTransactionForm((current) => ({ ...current, dueDate: event.target.value }))} />
+                  </label>
+                  <label className="full-field">Notes <span className="optional-mark">Optional</span>
+                    <textarea rows={3} value={transactionForm.notes} onChange={(event) => setTransactionForm((current) => ({ ...current, notes: event.target.value }))} maxLength={1000} placeholder="Write notes here…" />
+                  </label>
+                </div>
+                <div className="modal-actions">
+                  <button type="button" className="secondary-button" onClick={() => setModal(null)} disabled={saving}>Cancel</button>
+                  <button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : "Save transaction"}</button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -217,3 +217,74 @@ create trigger check_policy_stock_before_outgoing
   before insert or update on public.policy_outgoing_records
   for each row
   execute function public.check_policy_stock_before_outgoing();
+
+create table if not exists public.credit_debit_customers (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name text not null check (char_length(trim(name)) between 1 and 120),
+  contact_number text check (contact_number is null or char_length(contact_number) <= 40),
+  created_at timestamptz not null default now(),
+  unique (user_id, id)
+);
+
+alter table public.credit_debit_customers enable row level security;
+
+grant select, insert
+  on table public.credit_debit_customers
+  to authenticated;
+
+drop policy if exists "Users can view their own credit-debit customers"
+  on public.credit_debit_customers;
+create policy "Users can view their own credit-debit customers"
+  on public.credit_debit_customers for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can add their own credit-debit customers"
+  on public.credit_debit_customers;
+create policy "Users can add their own credit-debit customers"
+  on public.credit_debit_customers for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+create index if not exists credit_debit_customers_user_name_idx
+  on public.credit_debit_customers (user_id, name);
+
+create table if not exists public.credit_debit_transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  customer_id uuid,
+  customer_name text not null check (char_length(trim(customer_name)) between 1 and 120),
+  direction text not null check (direction in ('gave', 'received')),
+  amount numeric(14, 2) not null check (amount > 0),
+  notes text check (notes is null or char_length(notes) <= 1000),
+  transaction_at timestamptz not null default now(),
+  due_date date,
+  created_at timestamptz not null default now(),
+  constraint credit_debit_transactions_customer_fkey
+    foreign key (user_id, customer_id)
+    references public.credit_debit_customers (user_id, id)
+);
+
+alter table public.credit_debit_transactions enable row level security;
+
+grant select, insert
+  on table public.credit_debit_transactions
+  to authenticated;
+
+drop policy if exists "Users can view their own credit-debit transactions"
+  on public.credit_debit_transactions;
+create policy "Users can view their own credit-debit transactions"
+  on public.credit_debit_transactions for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can add their own credit-debit transactions"
+  on public.credit_debit_transactions;
+create policy "Users can add their own credit-debit transactions"
+  on public.credit_debit_transactions for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+create index if not exists credit_debit_transactions_user_date_idx
+  on public.credit_debit_transactions (user_id, transaction_at desc);

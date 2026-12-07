@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { setAuthPersistence, supabase, supabaseConfigMissing } from "@/lib/supabase";
+import CreditDebitPage from "./credit-debit-page";
 
 const POLICY_TYPES = [
   "Privacy Policy",
@@ -12,7 +13,7 @@ const POLICY_TYPES = [
 
 type PolicyType = (typeof POLICY_TYPES)[number];
 type PaymentStatus = "Paid" | "Unpaid";
-type View = "stock" | "outgoing" | "profit";
+type View = "stock" | "outgoing" | "profit" | "credit-debit";
 type ProfitPeriod = "weekly" | "monthly" | "quarterly" | "yearly";
 
 type StockRecord = {
@@ -692,6 +693,7 @@ export default function Home() {
         <button className={`nav-item ${view === "stock" ? "active" : ""}`} onClick={() => { setView("stock"); setQuery(""); }}> <span className="nav-icon"><Icon name="shield" size={17} /></span> Policy stock</button>
         <button className={`nav-item ${view === "outgoing" ? "active" : ""}`} onClick={() => { setView("outgoing"); setQuery(""); }}> <span className="nav-icon"><Icon name="arrow" size={17} /></span> Outgoing items</button>
         <button className={`nav-item ${view === "profit" ? "active" : ""}`} onClick={() => { setView("profit"); setQuery(""); }}> <span className="nav-icon"><Icon name="shield" size={17} /></span> Profit record</button>
+        <button className={`nav-item ${view === "credit-debit" ? "active" : ""}`} onClick={() => { setView("credit-debit"); setQuery(""); }}> <span className="nav-icon"><Icon name="arrow" size={17} /></span> Credit-debit</button>
         <div className="sidebar-bottom">
           <div className="sidebar-help"><span className="help-dot" /><div><strong>All caught up?</strong><span>Your stock records are saved securely.</span></div></div>
           <div className="account-row"><div className="avatar">A</div><div className="account-info"><strong>admin</strong><span>Superadmin</span></div><button className="icon-button logout-button" onClick={handleSignOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={17} /></button></div>
@@ -699,17 +701,18 @@ export default function Home() {
       </aside>
 
       <section className="main-panel">
-        <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "stock" ? "Policy stock" : view === "outgoing" ? "Outgoing items" : "Profit record"}</strong></div><div className="topbar-right"><button className="theme-toggle" type="button" role="switch" aria-checked={darkMode} onClick={() => setDarkMode((current) => !current)}><span className="theme-toggle-track"><span /></span><span>{darkMode ? "Dark" : "Light"} mode</span></button><span className="sync-status"><span /> Synced to Supabase</span><div className="top-avatar">A</div></div></header>
+        <header className="topbar"><div className="breadcrumb">Workspace <span>/</span> <strong>{view === "stock" ? "Policy stock" : view === "outgoing" ? "Outgoing items" : view === "profit" ? "Profit record" : "Credit-debit"}</strong></div><div className="topbar-right"><button className="theme-toggle" type="button" role="switch" aria-checked={darkMode} onClick={() => setDarkMode((current) => !current)}><span className="theme-toggle-track"><span /></span><span>{darkMode ? "Dark" : "Light"} mode</span></button><span className="sync-status"><span /> Synced to Supabase</span><div className="top-avatar">A</div></div></header>
         <div className="page-content">
+          <div className="mobile-view-switcher" role="tablist" aria-label="Workspace pages">
+            <button className={view === "stock" ? "active" : ""} onClick={() => { setView("stock"); setQuery(""); }}>Policy stock</button>
+            <button className={view === "outgoing" ? "active" : ""} onClick={() => { setView("outgoing"); setQuery(""); }}>Outgoing</button>
+            <button className={view === "profit" ? "active" : ""} onClick={() => { setView("profit"); setQuery(""); }}>Profit</button>
+            <button className={view === "credit-debit" ? "active" : ""} onClick={() => { setView("credit-debit"); setQuery(""); }}>Credit-debit</button>
+          </div>
+          {view === "credit-debit" ? <CreditDebitPage /> : <>
           <div className="page-heading">
             <div><p className="eyebrow">{view === "stock" ? "POLICY INVENTORY" : view === "outgoing" ? "POLICY SALES" : "PROFIT SUMMARY"}</p><h1>{view === "stock" ? "Policy stock" : view === "outgoing" ? "Outgoing items" : "Profit record"}</h1><p className="page-subtitle">{view === "stock" ? "Track on-hand quantities for your four policy types." : view === "outgoing" ? "Record policy items issued to clients and follow up on payment." : "Review primary bills, total costs, and profit for outgoing items."}</p></div>
             {view !== "profit" && <button className="primary-button add-button" onClick={view === "stock" ? openNewStock : openNewOutgoing}><Icon name="plus" size={17} /> {view === "stock" ? "Add stock" : "Add outgoing"}</button>}
-          </div>
-
-          <div className="mobile-view-switcher" role="tablist" aria-label="Policy records">
-            <button className={view === "stock" ? "active" : ""} onClick={() => { setView("stock"); setQuery(""); }}>Policy stock</button>
-            <button className={view === "outgoing" ? "active" : ""} onClick={() => { setView("outgoing"); setQuery(""); }}>Outgoing</button>
-            <button className={view === "profit" ? "active" : ""} onClick={() => { setView("profit"); setQuery(""); }}>Profit record</button>
           </div>
 
           {error && <div className="banner-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss error"><Icon name="close" size={16} /></button></div>}
@@ -969,6 +972,7 @@ export default function Home() {
             </>
           )}
           <footer className="page-footer">Made for a more organized workday <span>✦</span></footer>
+          </>}
         </div>
       </section>
 
