@@ -109,6 +109,7 @@ export default function CreditDebitPage() {
   const [period, setPeriod] = useState<Period>("all");
   const [search, setSearch] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const [profileCustomerId, setProfileCustomerId] = useState("");
   const [modal, setModal] = useState<Modal>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerContact, setCustomerContact] = useState("");
@@ -341,13 +342,20 @@ export default function CreditDebitPage() {
         </article>
       </div>
 
-      <section className="credit-panel">
+      <section className="credit-panel" id="credit-transactions">
         <div className="credit-panel-heading">
           <div>
             <h2>Transactions</h2>
             <p>{selectedCustomer ? `Transactions and totals for ${selectedCustomer.name}.` : "Review and filter your credit-debit activity."}</p>
           </div>
-          <span className="credit-record-count">{filteredRecords.length} {filteredRecords.length === 1 ? "record" : "records"}</span>
+          <div className="credit-transaction-heading-actions">
+            {selectedCustomer && (
+              <button type="button" className="credit-clear-customer" onClick={() => setSelectedCustomerId(null)}>
+                Show all customers
+              </button>
+            )}
+            <span className="credit-record-count">{filteredRecords.length} {filteredRecords.length === 1 ? "record" : "records"}</span>
+          </div>
         </div>
         <div className="credit-toolbar">
           <div className="credit-period-filter" role="group" aria-label="Filter transactions by period">
@@ -423,21 +431,30 @@ export default function CreditDebitPage() {
           <button className="secondary-button" type="button" onClick={openCustomerModal}>Add profile</button>
         </div>
         {customers.length ? (
-          <ul className="credit-customer-list">
-            {customers.map((customer) => (
-              <li key={customer.id}>
-                <button
-                  type="button"
-                  className="credit-customer-select"
-                  aria-pressed={selectedCustomerId === customer.id}
-                  onClick={() => setSelectedCustomerId((current) => current === customer.id ? null : customer.id)}
-                >
-                  <span className="credit-customer-avatar">{customer.name.charAt(0).toUpperCase()}</span>
-                  <span><strong>{customer.name}</strong><small>{customer.contact_number || "No contact number"}</small></span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="credit-profile-picker">
+            <label htmlFor="credit-profile-select">Choose a customer
+              <select
+                id="credit-profile-select"
+                value={profileCustomerId}
+                onChange={(event) => setProfileCustomerId(event.target.value)}
+              >
+                <option value="">Select a customer</option>
+                {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+              </select>
+            </label>
+            {profileCustomerId && customerById.has(profileCustomerId) && (
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => {
+                  setSelectedCustomerId(profileCustomerId);
+                  document.getElementById("credit-transactions")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              >
+                Show transaction records
+              </button>
+            )}
+          </div>
         ) : <p className="credit-no-customers">No profiles saved. You can still add a transaction using manual entry.</p>}
       </section>
 
