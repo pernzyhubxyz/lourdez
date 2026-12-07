@@ -63,6 +63,7 @@ export default function CashbookPage() {
   const [error, setError] = useState("");
   const [period, setPeriod] = useState<Period>("all");
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [direction, setDirection] = useState<CashbookRecord["direction"]>("cashin");
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
@@ -103,11 +104,12 @@ export default function CashbookPage() {
     { cashin: 0, cashout: 0 },
   ), [filteredRecords]);
 
-  function openTransactionModal() {
-    setDirection("cashin");
-    setAmount("");
-    setNotes("");
-    setTransactionAt(localDateTimeValue());
+  function openTransactionModal(record?: CashbookRecord) {
+    setEditingRecordId(record?.id ?? null);
+    setDirection(record?.direction ?? "cashin");
+    setAmount(record ? String(record.amount) : "");
+    setNotes(record?.notes ?? "");
+    setTransactionAt(record ? localDateTimeValue(new Date(record.transaction_at)) : localDateTimeValue());
     setModalOpen(true);
   }
 
@@ -127,12 +129,15 @@ export default function CashbookPage() {
 
     setSaving(true);
     setError("");
-    const { error: saveError } = await supabase.from("cashbook_transactions").insert({
+    const payload = {
       direction,
       amount: numericAmount,
       notes: notes.trim() || null,
       transaction_at: transactionDate.toISOString(),
-    });
+    };
+    const { error: saveError } = editingRecordId
+      ? await supabase.from("cashbook_transactions").update(payload).eq("id", editingRecordId)
+      : await supabase.from("cashbook_transactions").insert(payload);
     setSaving(false);
     if (saveError) {
       setError(`Could not save cashbook transaction: ${saveError.message}`);
@@ -140,7 +145,24 @@ export default function CashbookPage() {
     }
 
     setModalOpen(false);
+    setEditingRecordId(null);
     await loadRecords();
+  }
+
+  async function deleteTransaction(record: CashbookRecord) {
+    if (!supabase || saving || !window.confirm("Delete this cashbook transaction? This cannot be undone.")) return;
+    setSaving(true);
+    setError("");
+    const { error: deleteError } = await supabase
+      .from("cashbook_transactions")
+      .delete()
+      .eq("id", record.id);
+    setSaving(false);
+    if (deleteError) {
+      setError(`Could not delete cashbook transaction: ${deleteError.message}`);
+      return;
+    }
+    setRecords((current) => current.filter((item) => item.id !== record.id));
   }
 
   return (
@@ -152,7 +174,7 @@ export default function CashbookPage() {
           <p className="page-subtitle">Record and review money coming in and going out.</p>
         </div>
         <div className="credit-heading-actions">
-          <button className="primary-button add-button" type="button" onClick={openTransactionModal}>+ Add transaction</button>
+          <button className="primary-button add-button" type="button" onClick={() => openTransactionModal()}>+ Add transaction</button>
         </div>
       </div>
 
@@ -201,21 +223,27 @@ export default function CashbookPage() {
         <div className="credit-table-wrap">
           <table className="credit-table cashbook-table">
             <thead>
-              <tr><th>DATE</th><th>NOTES</th><th>CASH IN</th><th>CASH OUT</th></tr>
+              <tr><th>DATE</th><th>NOTES</th><th>CASH IN</th><th>CASH OUT</th><th><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td className="credit-table-empty" colSpan={4}><span className="loader" /> Loading cashbook…</td></tr>
+                <tr><td className="credit-table-empty" colSpan={5}><span className="loader" /> Loading cashbook…</td></tr>
               ) : filteredRecords.length ? filteredRecords.map((record) => (
                 <tr key={record.id}>
                   <td>{formatTransactionDate(record.transaction_at)}</td>
                   <td className="credit-notes" title={record.notes ?? undefined}>{record.notes || "—"}</td>
                   <td className="credit-amount">{record.direction === "cashin" ? formatCurrency(Number(record.amount)) : "—"}</td>
                   <td className="credit-amount">{record.direction === "cashout" ? formatCurrency(Number(record.amount)) : "—"}</td>
+                  <td>
+                    <div className="credit-row-actions">
+                      <button type="button" onClick={() => openTransactionModal(record)} disabled={saving}>Edit</button>
+                      <button type="button" className="delete-action" onClick={() => void deleteTransaction(record)} disabled={saving}>Delete</button>
+                    </div>
+                  </td>
                 </tr>
               )) : (
                 <tr>
-                  <td className="credit-table-empty" colSpan={4}>
+                  <td className="credit-table-empty" colSpan={5}>
                     {records.length
                       ? "No cashbook transactions for this period."
                       : "No cashbook transactions yet. Add a transaction to get started."}
@@ -233,7 +261,7 @@ export default function CashbookPage() {
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">CASHBOOK ENTRY</p>
-                <h2 id="cashbook-modal-title">Add transaction</h2>
+                <h2 id="cashbook-modal-title">{editingRecordId ? "Edit transaction" : "Add transaction"}</h2>
                 <p>Choose cash in or cash out, enter the amount, and set its date and time.</p>
               </div>
               <button className="icon-button modal-close" type="button" onClick={() => setModalOpen(false)} aria-label="Close" disabled={saving}>×</button>
@@ -258,7 +286,7 @@ export default function CashbookPage() {
               </div>
               <div className="modal-actions">
                 <button type="button" className="secondary-button" onClick={() => setModalOpen(false)} disabled={saving}>Cancel</button>
-                <button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : "Save transaction"}</button>
+                <button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : editingRecordId ? "Save changes" : "Save transaction"}</button>
               </div>
             </form>
           </section>

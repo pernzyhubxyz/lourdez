@@ -111,6 +111,7 @@ export default function CreditDebitPage() {
   const [modal, setModal] = useState<Modal>(null);
   const [customerName, setCustomerName] = useState("");
   const [customerContact, setCustomerContact] = useState("");
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [transactionForm, setTransactionForm] = useState<TransactionForm>(() => emptyTransactionForm([]));
 
   const loadData = useCallback(async () => {
@@ -178,8 +179,26 @@ export default function CreditDebitPage() {
     setModal("customer");
   }
 
-  function openTransactionModal() {
-    setTransactionForm(emptyTransactionForm(customers));
+  function openTransactionModal(record?: CreditDebitRecord) {
+    if (record) {
+      const hasCustomerProfile = Boolean(
+        record.customer_id && customers.some((customer) => customer.id === record.customer_id),
+      );
+      setEditingRecordId(record.id);
+      setTransactionForm({
+        partyMode: hasCustomerProfile ? "profile" : "manual",
+        customerId: hasCustomerProfile ? record.customer_id ?? "" : "",
+        manualName: hasCustomerProfile ? "" : record.customer_name,
+        gaveAmount: record.gave_amount === null ? "" : String(record.gave_amount),
+        receivedAmount: record.received_amount === null ? "" : String(record.received_amount),
+        notes: record.notes ?? "",
+        transactionAt: localDateTimeValue(new Date(record.transaction_at)),
+        dueDate: record.due_date ?? "",
+      });
+    } else {
+      setEditingRecordId(null);
+      setTransactionForm(emptyTransactionForm(customers));
+    }
     setModal("transaction");
   }
 
@@ -246,7 +265,7 @@ export default function CreditDebitPage() {
 
     setSaving(true);
     setError("");
-    const { error: saveError } = await supabase.from("credit_debit_transactions").insert({
+    const payload = {
       customer_id: customer?.id ?? null,
       customer_name: customerNameValue,
       gave_amount: gaveAmount,
@@ -254,7 +273,10 @@ export default function CreditDebitPage() {
       notes: transactionForm.notes.trim() || null,
       transaction_at: transactionDate.toISOString(),
       due_date: transactionForm.dueDate || null,
-    });
+    };
+    const { error: saveError } = editingRecordId
+      ? await supabase.from("credit_debit_transactions").update(payload).eq("id", editingRecordId)
+      : await supabase.from("credit_debit_transactions").insert(payload);
     setSaving(false);
     if (saveError) {
       setError(`Could not save transaction: ${saveError.message}`);
@@ -262,7 +284,24 @@ export default function CreditDebitPage() {
     }
 
     setModal(null);
+    setEditingRecordId(null);
     await loadData();
+  }
+
+  async function deleteTransaction(record: CreditDebitRecord) {
+    if (!supabase || saving || !window.confirm("Delete this credit-debit transaction? This cannot be undone.")) return;
+    setSaving(true);
+    setError("");
+    const { error: deleteError } = await supabase
+      .from("credit_debit_transactions")
+      .delete()
+      .eq("id", record.id);
+    setSaving(false);
+    if (deleteError) {
+      setError(`Could not delete transaction: ${deleteError.message}`);
+      return;
+    }
+    setRecords((current) => current.filter((item) => item.id !== record.id));
   }
 
   return (
@@ -275,7 +314,7 @@ export default function CreditDebitPage() {
         </div>
         <div className="credit-heading-actions">
           <button className="secondary-button" type="button" onClick={openCustomerModal}>Add customer</button>
-          <button className="primary-button add-button" type="button" onClick={openTransactionModal}>+ Add transaction</button>
+          <button className="primary-button add-button" type="button" onClick={() => openTransactionModal()}>+ Add transaction</button>
         </div>
       </div>
 
@@ -332,11 +371,11 @@ export default function CreditDebitPage() {
         <div className="credit-table-wrap">
           <table className="credit-table">
             <thead>
-              <tr><th>DATE &amp; TIME</th><th>CUSTOMER</th><th>YOU GAVE</th><th>YOU RECEIVED</th><th>DUE DATE</th><th>NOTES</th></tr>
+              <tr><th>DATE &amp; TIME</th><th>CUSTOMER</th><th>YOU GAVE</th><th>YOU RECEIVED</th><th>DUE DATE</th><th>NOTES</th><th><span className="sr-only">Actions</span></th></tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td className="credit-table-empty" colSpan={6}><span className="loader" /> Loading transactions…</td></tr>
+                <tr><td className="credit-table-empty" colSpan={7}><span className="loader" /> Loading transactions…</td></tr>
               ) : filteredRecords.length ? filteredRecords.map((record) => {
                 const customer = record.customer_id ? customerById.get(record.customer_id) : undefined;
                 return (
@@ -350,11 +389,17 @@ export default function CreditDebitPage() {
                     <td className="credit-amount">{record.received_amount === null ? "—" : formatCurrency(Number(record.received_amount))}</td>
                     <td>{formatDueDate(record.due_date)}</td>
                     <td className="credit-notes" title={record.notes ?? undefined}>{record.notes || "—"}</td>
+                    <td>
+                      <div className="credit-row-actions">
+                        <button type="button" onClick={() => openTransactionModal(record)}>Edit</button>
+                        <button type="button" className="delete-action" onClick={() => void deleteTransaction(record)} disabled={saving}>Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 );
               }) : (
                 <tr>
-                  <td className="credit-table-empty" colSpan={6}>
+                  <td className="credit-table-empty" colSpan={7}>
                     {records.length
                       ? "No transactions match this period or search."
                       : "No transactions yet. Add a transaction to get started."}
@@ -392,7 +437,7 @@ export default function CreditDebitPage() {
             <div className="modal-heading">
               <div>
                 <p className="eyebrow">{modal === "customer" ? "CUSTOMER PROFILE" : "CREDIT-DEBIT LEDGER"}</p>
-                <h2 id="credit-modal-title">{modal === "customer" ? "Add customer profile" : "Add transaction"}</h2>
+                <h2 id="credit-modal-title">{modal === "customer" ? "Add customer profile" : editingRecordId ? "Edit transaction" : "Add transaction"}</h2>
                 <p>{modal === "customer" ? "Save a name to select it in future transactions." : "Choose a saved profile or enter a name manually."}</p>
               </div>
               <button className="icon-button modal-close" type="button" onClick={() => setModal(null)} aria-label="Close" disabled={saving}>×</button>
@@ -463,7 +508,7 @@ export default function CreditDebitPage() {
                 </div>
                 <div className="modal-actions">
                   <button type="button" className="secondary-button" onClick={() => setModal(null)} disabled={saving}>Cancel</button>
-                  <button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : "Save transaction"}</button>
+                  <button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving…" : editingRecordId ? "Save changes" : "Save transaction"}</button>
                 </div>
               </form>
             )}

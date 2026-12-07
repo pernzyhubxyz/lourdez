@@ -311,6 +311,9 @@ alter table public.credit_debit_transactions enable row level security;
 grant select, insert
   on table public.credit_debit_transactions
   to authenticated;
+grant update, delete
+  on table public.credit_debit_transactions
+  to authenticated;
 
 drop policy if exists "Users can view their own credit-debit transactions"
   on public.credit_debit_transactions;
@@ -325,6 +328,21 @@ create policy "Users can add their own credit-debit transactions"
   on public.credit_debit_transactions for insert
   to authenticated
   with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can update their own credit-debit transactions"
+  on public.credit_debit_transactions;
+create policy "Users can update their own credit-debit transactions"
+  on public.credit_debit_transactions for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can delete their own credit-debit transactions"
+  on public.credit_debit_transactions;
+create policy "Users can delete their own credit-debit transactions"
+  on public.credit_debit_transactions for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 create index if not exists credit_debit_transactions_user_date_idx
   on public.credit_debit_transactions (user_id, transaction_at desc);
@@ -344,6 +362,9 @@ alter table public.cashbook_transactions enable row level security;
 grant select, insert
   on table public.cashbook_transactions
   to authenticated;
+grant update, delete
+  on table public.cashbook_transactions
+  to authenticated;
 
 drop policy if exists "Users can view their own cashbook transactions"
   on public.cashbook_transactions;
@@ -358,6 +379,21 @@ create policy "Users can add their own cashbook transactions"
   on public.cashbook_transactions for insert
   to authenticated
   with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can update their own cashbook transactions"
+  on public.cashbook_transactions;
+create policy "Users can update their own cashbook transactions"
+  on public.cashbook_transactions for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can delete their own cashbook transactions"
+  on public.cashbook_transactions;
+create policy "Users can delete their own cashbook transactions"
+  on public.cashbook_transactions for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 create index if not exists cashbook_transactions_user_date_idx
   on public.cashbook_transactions (user_id, transaction_at desc);

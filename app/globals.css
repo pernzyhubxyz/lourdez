@@ -251,6 +251,10 @@ tbody tr:hover .row-actions { opacity: 1; }
 .credit-table td small { margin-top: 4px; color: #929b97; font-size: 9px; }
 .credit-amount { color: #3a5547; font-weight: 600; }
 .credit-notes { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.credit-row-actions { display: flex; align-items: center; gap: 7px; }
+.credit-row-actions button { padding: 4px 2px; color: var(--green); background: transparent; border: 0; font-size: 9px; font-weight: 600; }
+.credit-row-actions button:hover { text-decoration: underline; }
+.credit-row-actions .delete-action { color: #a64e46; }
 .credit-table-empty { height: 120px; color: #969e9a; text-align: center; }
 .credit-customers-panel .credit-panel-heading { padding-bottom: 16px; }
 .credit-customers-panel .secondary-button { min-height: 31px; padding: 0 10px; font-size: 9px; }
@@ -416,6 +420,8 @@ tbody tr:hover .row-actions { opacity: 1; }
 .dark-mode .credit-table td { border-color: #303b34; }
 .dark-mode .credit-table td { color: #bac6bd; }
 .dark-mode .credit-amount { color: #b9ddc3; }
+.dark-mode .credit-row-actions button { color: #b6dfc3; }
+.dark-mode .credit-row-actions .delete-action { color: #e19a91; }
 .dark-mode .credit-customer-list li { border-color: #354139; }
 .dark-mode .credit-customer-avatar { color: #c3e1cb; background: #34443a; }
 .dark-mode .credit-form-grid label,
